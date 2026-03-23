@@ -3,6 +3,8 @@ from django.contrib import messages
 from django.utils import timezone
 from .models import Formulation, FormulationIngredient
 from materials.models import Material
+from om.models import OrganicMaterial
+from mm.models import MetalMaterial
 
 
 def _normalize_short_date(raw_value):
@@ -14,6 +16,32 @@ def _normalize_short_date(raw_value):
     if len(digits) != 6:
         raise ValueError('Manufacture date must be entered as YYMMDD or YY-MM-DD.')
     return f'{digits[:2]}-{digits[2:4]}-{digits[4:6]}'
+
+
+def _sync_material_catalog():
+    for source in OrganicMaterial.objects.all():
+        Material.objects.update_or_create(
+            name=source.name,
+            material_type=source.material_type,
+            defaults={
+                'cost_per_kg': source.cost_per_kg,
+                'is_commercial': source.is_commercial,
+                'custom_attributes': source.custom_attributes if isinstance(source.custom_attributes, dict) else {},
+            },
+        )
+
+    for source in MetalMaterial.objects.all():
+        Material.objects.update_or_create(
+            name=source.name,
+            material_type=source.material_type,
+            defaults={
+                'cost_per_kg': source.cost_per_kg,
+                'is_commercial': source.is_commercial,
+                'custom_attributes': source.custom_attributes if isinstance(source.custom_attributes, dict) else {},
+            },
+        )
+
+    return Material.objects.all().order_by('name', 'material_type')
 
 def formulation_list(request):
     formulations = Formulation.objects.prefetch_related('ingredients__material').all().order_by('-created_at')
@@ -39,7 +67,7 @@ def formulation_add(request):
         except ValueError as exc:
             messages.error(request, str(exc))
             manufacture_date = request.POST.get('manufacture_date', '')
-            materials = Material.objects.all()
+            materials = _sync_material_catalog()
             all_cond_keys = set()
             for form in Formulation.objects.all():
                 if isinstance(form.conditions, dict):
@@ -95,7 +123,7 @@ def formulation_add(request):
         messages.success(request, 'Formulation successfully created.')
         return redirect('formulations:list')
         
-    materials = Material.objects.all()
+    materials = _sync_material_catalog()
     
     # Get previously used condition keys for pre-population
     all_cond_keys = set()
@@ -122,7 +150,7 @@ def formulation_edit(request, pk):
             formulation.manufacture_date = _normalize_short_date(request.POST.get('manufacture_date'))
         except ValueError as exc:
             messages.error(request, str(exc))
-            materials = Material.objects.all()
+            materials = _sync_material_catalog()
             ingredients_data = []
             for ing in formulation.ingredients.all():
                 options_html = '<option value="">Select a material...</option>'
@@ -190,7 +218,7 @@ def formulation_edit(request, pk):
         messages.success(request, 'Formulation successfully updated.')
         return redirect('formulations:list')
         
-    materials = Material.objects.all()
+    materials = _sync_material_catalog()
     
     # Build ingredients data with pre-rendered option HTML
     # to avoid using == in template (VSCode formatter strips spaces)
