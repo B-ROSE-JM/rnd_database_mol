@@ -15,10 +15,11 @@
         action="{% if formulation %}{% url 'formulations:edit' formulation.id %}{% else %}{% url 'formulations:add' %}{% endif %}">
         {% csrf_token %}
 
-        <!-- Core Details -->
         <div style="margin-bottom: 32px;">
-            <h3 style="margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color);">1.
-                Recipe Details</h3>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color);">
+                <h3 style="margin: 0;">1. Recipe Details</h3>
+                <button type="button" id="load-previous-formulation-btn" class="btn-secondary" style="padding: 6px 12px;">Load Previous</button>
+            </div>
 
             <div style="margin-bottom: 16px;">
                 <label style="display: block; margin-bottom: 8px; font-weight: 500; font-size: 0.875rem;">Manufacture Date</label>
@@ -29,21 +30,19 @@
             </div>
 
             <div style="margin-bottom: 16px;">
-                <label style="display: block; margin-bottom: 8px; font-weight: 500; font-size: 0.875rem;">Formulation
-                    Name</label>
+                <label style="display: block; margin-bottom: 8px; font-weight: 500; font-size: 0.875rem;">Formulation Name</label>
                 <input type="text" name="name" required value="{% if form_data %}{{ form_data.name|default:'' }}{% else %}{{ formulation.name|default:'' }}{% endif %}"
                     style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 6px;"
                     placeholder="e.g. Masterbatch V2">
             </div>
 
             <div style="margin-bottom: 16px;">
-                <label
-                    style="display: block; margin-bottom: 8px; font-weight: 500; font-size: 0.875rem;">Description</label>
+                <label style="display: block; margin-bottom: 8px; font-weight: 500; font-size: 0.875rem;">Description</label>
                 <textarea name="description" rows="3"
                     style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 6px;"
                     placeholder="Brief description of this mixture's purpose">{% if form_data %}{{ form_data.description|default:'' }}{% else %}{{ formulation.description|default:'' }}{% endif %}</textarea>
             </div>
-            
+
             <div style="margin-bottom: 16px;">
                 <label style="display: block; margin-bottom: 8px; font-weight: 500; font-size: 0.875rem;">SOP / Mixing Instructions / Memo</label>
                 <textarea name="memo" rows="4"
@@ -52,10 +51,8 @@
             </div>
         </div>
 
-        <!-- Ingredients Hierarchy (Level 2 linking Level 1) -->
         <div style="margin-bottom: 32px;">
-            <div
-                style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color);">
                 <h3 style="margin: 0;">2. Raw Materials (Ingredients)</h3>
                 <button type="button" id="addMaterialBtn"
                     style="background-color: #F3F4F6; color: var(--text-main); border: 1px solid var(--border-color); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.875rem; font-weight: 500;">
@@ -64,16 +61,18 @@
             </div>
 
             <div id="ingredients-container">
-                <!-- Pre-populated existing ingredients -->
                 {% if formulation %}
                 {% for ing in ingredients_data %}
                 <div class="field-group"
                     style="display: flex; gap: 12px; margin-bottom: 12px; align-items: center; padding: 12px; background-color: #F9FAFB; border: 1px solid var(--border-color); border-radius: 6px;">
                     <div style="flex: 2;">
-                        <select name="materials[]" required
-                            style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background: white;">
-                            {{ ing.options_html|safe }}
-                        </select>
+                        <div class="material-select-wrap" style="display: flex; gap: 8px; align-items: center;">
+                            <select name="materials[]" required class="material-select"
+                                style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background: white;">
+                                {{ ing.options_html|safe }}
+                            </select>
+                            <button type="button" class="material-favorite-btn" title="Toggle favorite" style="background: none; border: 1px solid #E5E7EB; border-radius: 6px; padding: 6px 8px; cursor: pointer; color: #9CA3AF;">&#9734;</button>
+                        </div>
                     </div>
                     <div style="flex: 1;">
                         <input type="number" step="any" name="ratios[]" value="{{ ing.ratio }}"
@@ -89,7 +88,6 @@
                 </div>
                 {% endfor %}
                 {% endif %}
-                <!-- Javascript will inject new fields here -->
             </div>
             <p id="mat-empty-state"
                 style="color: var(--text-muted); font-size: 0.875rem; text-align: center; padding: 20px; background-color: #F9FAFB; border-radius: 6px; border: 1px dashed var(--border-color); {% if formulation and formulation.ingredients.all %}display: none;{% endif %}">
@@ -97,10 +95,8 @@
             </p>
         </div>
 
-        <!-- Dynamic Conditions -->
         <div style="margin-bottom: 32px;">
-            <div
-                style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color);">
                 <h3 style="margin: 0;">3. Custom Mixing Conditions (Dynamic)</h3>
                 <button type="button" id="addCondBtn"
                     style="background-color: #F3F4F6; color: var(--text-main); border: 1px solid var(--border-color); padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 0.875rem; font-weight: 500;">
@@ -109,7 +105,6 @@
             </div>
 
             <div id="conditions-container">
-                <!-- Pre-populated existing condition keys & values (if editing) -->
                 {% for field in cond_fields %}
                 <div class="field-group"
                     style="display: flex; gap: 12px; margin-bottom: 12px; align-items: center; padding: 12px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;">
@@ -124,7 +119,8 @@
                         </select>
                     </div>
                     <div style="flex: 1;">
-                        <input type="{% if field.type == 'number' %}number{% else %}text{% endif %}" {% if field.type == 'number' %}step="any"{% endif %} class="val-input" name="condition_values[]" placeholder="Value (Leave empty to skip)"
+                        <input type="{% if field.type == 'number' %}number{% else %}text{% endif %}" {% if field.type == 'number' %}step="any"{% endif %}
+                            class="val-input" name="condition_values[]" placeholder="Value (Leave empty to skip)"
                             value="{{ field.val }}"
                             style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
                     </div>
@@ -132,7 +128,6 @@
                         style="background: none; border: none; color: #EF4444; cursor: pointer; padding: 4px 8px; font-weight: bold; font-size: 1.2rem;">&times;</button>
                 </div>
                 {% endfor %}
-                <!-- Javascript will inject fields here -->
             </div>
             <p id="cond-empty-state"
                 style="color: var(--text-muted); font-size: 0.875rem; text-align: center; padding: 20px; background-color: #F9FAFB; border-radius: 6px; border: 1px dashed var(--border-color); {% if cond_fields %}display: none;{% endif %}">
@@ -140,8 +135,7 @@
             </p>
         </div>
 
-        <div
-            style="display: flex; justify-content: flex-end; gap: 12px; border-top: 1px solid var(--border-color); padding-top: 24px;">
+        <div style="display: flex; justify-content: flex-end; gap: 12px; border-top: 1px solid var(--border-color); padding-top: 24px;">
             <a href="{% url 'formulations:list' %}"
                 style="padding: 10px 20px; color: var(--text-main); text-decoration: none; font-weight: 500;">Cancel</a>
             <button type="submit" class="btn-primary" style="padding: 10px 24px;">Save Formulation</button>
@@ -149,142 +143,243 @@
     </form>
 </div>
 
-<!-- Hidden template for material options to pass to JS smoothly -->
 <select id="material-options-template" style="display: none;">
-    <option value="">Select a material...</option>
-    {% for mat in materials %}
-    <option value="{{ mat.id }}">{{ mat.name }} ({{ mat.material_type }})</option>
-    {% endfor %}
+    {{ material_options_html|safe }}
 </select>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        function bindShortDateFormatter(inputId) {
-            const input = document.getElementById(inputId);
-            if (!input) return;
+document.addEventListener('DOMContentLoaded', function () {
+    const previousFormulation = {{ previous_formulation_json|default:'null'|safe }};
+    const matContainer = document.getElementById('ingredients-container');
+    const matEmptyState = document.getElementById('mat-empty-state');
+    const addMatBtn = document.getElementById('addMaterialBtn');
+    const matOptionsHtml = document.getElementById('material-options-template').innerHTML;
+    const condContainer = document.getElementById('conditions-container');
+    const condEmptyState = document.getElementById('cond-empty-state');
+    const addCondBtn = document.getElementById('addCondBtn');
+    const favoriteStorageKey = 'favorite_formulation_materials';
+    let matCount = 0;
+    let condCount = condContainer.querySelectorAll('.field-group').length;
 
-            const formatValue = () => {
-                const digits = input.value.replace(/\D/g, '').slice(0, 6);
-                if (digits.length >= 5) {
-                    input.value = `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4, 6)}`;
-                } else if (digits.length >= 3) {
-                    input.value = `${digits.slice(0, 2)}-${digits.slice(2, 4)}`;
-                } else {
-                    input.value = digits;
-                }
-            };
+    function bindShortDateFormatter(inputId) {
+        const input = document.getElementById(inputId);
+        if (!input) return;
+        const formatValue = () => {
+            const digits = input.value.replace(/\D/g, '').slice(0, 6);
+            if (digits.length >= 5) input.value = `${digits.slice(0, 2)}-${digits.slice(2, 4)}-${digits.slice(4, 6)}`;
+            else if (digits.length >= 3) input.value = `${digits.slice(0, 2)}-${digits.slice(2, 4)}`;
+            else input.value = digits;
+        };
+        input.addEventListener('input', formatValue);
+        input.addEventListener('blur', formatValue);
+        formatValue();
+    }
 
-            input.addEventListener('input', formatValue);
-            input.addEventListener('blur', formatValue);
-            formatValue();
-        }
+    bindShortDateFormatter('manufacture_date_input');
 
-        bindShortDateFormatter('manufacture_date_input');
+    function getFavorites() {
+        try { return JSON.parse(localStorage.getItem(favoriteStorageKey) || '[]'); }
+        catch (error) { return []; }
+    }
 
-        // --- 1. Materials/Ingredients Builder ---
-        const matContainer = document.getElementById('ingredients-container');
-        const matEmptyState = document.getElementById('mat-empty-state');
-        const addMatBtn = document.getElementById('addMaterialBtn');
-        const matOptionsHtml = document.getElementById('material-options-template').innerHTML;
-        let matCount = 0;
+    function setFavorites(values) {
+        localStorage.setItem(favoriteStorageKey, JSON.stringify(values));
+    }
 
-        addMatBtn.addEventListener('click', function () {
-            matEmptyState.style.display = 'none';
+    function syncFavoriteButton(selectElement, favoriteButton) {
+        const selectedOption = selectElement.options[selectElement.selectedIndex];
+        const favoriteKey = selectedOption ? selectedOption.dataset.favoriteKey : '';
+        const favorites = getFavorites();
+        const isFavorite = favoriteKey && favorites.includes(favoriteKey);
+        favoriteButton.innerHTML = isFavorite ? '&#9733;' : '&#9734;';
+        favoriteButton.style.color = isFavorite ? '#F59E0B' : '#9CA3AF';
+    }
 
-            const fieldGroup = document.createElement('div');
-            fieldGroup.style.cssText = 'display: flex; gap: 12px; margin-bottom: 12px; align-items: center; padding: 12px; background-color: #F9FAFB; border: 1px solid var(--border-color); border-radius: 6px;';
+    function sortSelectOptions(selectElement) {
+        const favorites = getFavorites();
+        const options = Array.from(selectElement.options);
+        const placeholder = options.find(option => !option.value);
+        const materialOptions = options.filter(option => option.value);
+        materialOptions.sort(function (left, right) {
+            const leftFavorite = favorites.includes(left.dataset.favoriteKey) ? 0 : 1;
+            const rightFavorite = favorites.includes(right.dataset.favoriteKey) ? 0 : 1;
+            if (leftFavorite !== rightFavorite) return leftFavorite - rightFavorite;
+            return left.text.localeCompare(right.text);
+        });
+        selectElement.innerHTML = '';
+        if (placeholder) selectElement.appendChild(placeholder);
+        materialOptions.forEach(option => selectElement.appendChild(option));
+    }
 
-            fieldGroup.innerHTML = `
-                <div style="flex: 2;">
-                    <select name="materials[]" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background: white;">
+    function enhanceMaterialGroup(fieldGroup) {
+        const selectElement = fieldGroup.querySelector('.material-select');
+        const favoriteButton = fieldGroup.querySelector('.material-favorite-btn');
+        if (!selectElement || !favoriteButton) return;
+
+        sortSelectOptions(selectElement);
+        syncFavoriteButton(selectElement, favoriteButton);
+
+        selectElement.addEventListener('change', function () {
+            syncFavoriteButton(selectElement, favoriteButton);
+        });
+
+        favoriteButton.addEventListener('click', function () {
+            const selectedOption = selectElement.options[selectElement.selectedIndex];
+            if (!selectedOption || !selectedOption.value) return;
+            const favoriteKey = selectedOption.dataset.favoriteKey;
+            const favorites = getFavorites();
+            const index = favorites.indexOf(favoriteKey);
+            if (index === -1) favorites.push(favoriteKey);
+            else favorites.splice(index, 1);
+            setFavorites(favorites);
+
+            document.querySelectorAll('.material-select').forEach(function (materialSelect) {
+                sortSelectOptions(materialSelect);
+                const button = materialSelect.closest('.material-select-wrap').querySelector('.material-favorite-btn');
+                syncFavoriteButton(materialSelect, button);
+            });
+        });
+    }
+
+    function appendMaterialRow(item) {
+        matEmptyState.style.display = 'none';
+        const fieldGroup = document.createElement('div');
+        fieldGroup.className = 'field-group';
+        fieldGroup.style.cssText = 'display: flex; gap: 12px; margin-bottom: 12px; align-items: center; padding: 12px; background-color: #F9FAFB; border: 1px solid var(--border-color); border-radius: 6px;';
+        fieldGroup.innerHTML = `
+            <div style="flex: 2;">
+                <div class="material-select-wrap" style="display: flex; gap: 8px; align-items: center;">
+                    <select name="materials[]" required class="material-select" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background: white;">
                         ${matOptionsHtml}
                     </select>
+                    <button type="button" class="material-favorite-btn" title="Toggle favorite" style="background: none; border: 1px solid #E5E7EB; border-radius: 6px; padding: 6px 8px; cursor: pointer; color: #9CA3AF;">&#9734;</button>
                 </div>
-                <div style="flex: 1;">
-                    <input type="number" step="any" name="ratios[]" placeholder="Amount/Ratio" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
-                </div>
-                <div style="flex: 1;">
-                    <input type="text" name="units[]" placeholder="Unit (g, %, ml)" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
-                </div>
-                <button type="button" class="remove-btn" style="background: none; border: none; color: #EF4444; cursor: pointer; padding: 4px 8px; font-weight: bold; font-size: 1.2rem;">&times;</button>
-            `;
+            </div>
+            <div style="flex: 1;">
+                <input type="number" step="any" name="ratios[]" placeholder="Amount/Ratio" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
+            </div>
+            <div style="flex: 1;">
+                <input type="text" name="units[]" placeholder="Unit (g, %, ml)" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
+            </div>
+            <button type="button" class="remove-btn" style="background: none; border: none; color: #EF4444; cursor: pointer; padding: 4px 8px; font-weight: bold; font-size: 1.2rem;">&times;</button>
+        `;
 
-            matContainer.appendChild(fieldGroup);
-            matCount++;
+        matContainer.appendChild(fieldGroup);
+        matCount++;
+        enhanceMaterialGroup(fieldGroup);
 
-            fieldGroup.querySelector('.remove-btn').addEventListener('click', function () {
-                matContainer.removeChild(fieldGroup);
-                matCount--;
-                if (matCount === 0) matEmptyState.style.display = 'block';
-            });
+        if (item) {
+            fieldGroup.querySelector('.material-select').value = item.material_id || '';
+            fieldGroup.querySelector('input[name="ratios[]"]').value = item.ratio || '';
+            fieldGroup.querySelector('input[name="units[]"]').value = item.unit || '';
+            syncFavoriteButton(fieldGroup.querySelector('.material-select'), fieldGroup.querySelector('.material-favorite-btn'));
+        }
+
+        fieldGroup.querySelector('.remove-btn').addEventListener('click', function () {
+            matContainer.removeChild(fieldGroup);
+            matCount--;
+            if (matCount === 0) matEmptyState.style.display = 'block';
+        });
+    }
+
+    function appendConditionRow(item) {
+        condEmptyState.style.display = 'none';
+        const fieldGroup = document.createElement('div');
+        fieldGroup.className = 'field-group';
+        fieldGroup.style.cssText = 'display: flex; gap: 12px; margin-bottom: 12px; align-items: center; padding: 12px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;';
+        fieldGroup.innerHTML = `
+            <div style="flex: 1;">
+                <input type="text" name="condition_keys[]" placeholder="Condition Name (e.g. RPM)" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
+            </div>
+            <div style="width: 100px;">
+                <select class="type-selector" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: white;">
+                    <option value="number">Number</option>
+                    <option value="text">Text</option>
+                </select>
+            </div>
+            <div style="flex: 1;">
+                <input type="number" step="any" class="val-input" name="condition_values[]" placeholder="Value" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
+            </div>
+            <button type="button" class="remove-btn" style="background: none; border: none; color: #EF4444; cursor: pointer; padding: 4px 8px; font-weight: bold; font-size: 1.2rem;">&times;</button>
+        `;
+
+        const typeSelect = fieldGroup.querySelector('.type-selector');
+        typeSelect.addEventListener('change', function () {
+            const valInput = fieldGroup.querySelector('.val-input');
+            valInput.type = this.value;
+            if (this.value === 'number') valInput.step = 'any';
+            else valInput.removeAttribute('step');
         });
 
-        // --- 2. Conditions/Attributes Builder ---
-        const condContainer = document.getElementById('conditions-container');
-        const condEmptyState = document.getElementById('cond-empty-state');
-        const addCondBtn = document.getElementById('addCondBtn');
-        let condCount = condContainer.querySelectorAll('.field-group').length;
+        if (item) {
+            fieldGroup.querySelector('input[name="condition_keys[]"]').value = item.key || '';
+            typeSelect.value = item.type || 'text';
+            typeSelect.dispatchEvent(new Event('change'));
+            fieldGroup.querySelector('.val-input').value = item.value ?? '';
+        }
 
-        // Attach listeners to pre-populated condition rows
-        condContainer.querySelectorAll('.field-group').forEach(group => {
-            const typeSel = group.querySelector('.type-selector');
-            if(typeSel) {
-                typeSel.addEventListener('change', function () {
-                    const valInput = group.querySelector('.val-input');
-                    valInput.type = this.value;
-                    if(this.value === 'number') valInput.step = 'any';
-                    else valInput.removeAttribute('step');
-                });
-            }
-            group.querySelector('.remove-btn').addEventListener('click', function () {
-                condContainer.removeChild(group);
-                condCount--;
-                if (condCount === 0) {
-                    condEmptyState.style.display = 'block';
-                }
-            });
+        fieldGroup.querySelector('.remove-btn').addEventListener('click', function () {
+            condContainer.removeChild(fieldGroup);
+            condCount--;
+            if (condCount === 0) condEmptyState.style.display = 'block';
         });
 
-        addCondBtn.addEventListener('click', function () {
-            condEmptyState.style.display = 'none';
+        condContainer.appendChild(fieldGroup);
+        condCount++;
+    }
 
-            const fieldGroup = document.createElement('div');
-            fieldGroup.style.cssText = 'display: flex; gap: 12px; margin-bottom: 12px; align-items: center; padding: 12px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px;';
+    addMatBtn.addEventListener('click', function () { appendMaterialRow(); });
+    addCondBtn.addEventListener('click', function () { appendConditionRow(); });
 
-            fieldGroup.innerHTML = `
-                <div style="flex: 1;">
-                    <input type="text" name="condition_keys[]" placeholder="Condition Name (e.g. RPM)" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
-                </div>
-                <div style="width: 100px;">
-                    <select class="type-selector" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: white;">
-                        <option value="number" selected>Number</option>
-                        <option value="text">Text</option>
-                    </select>
-                </div>
-                <div style="flex: 1;">
-                    <input type="number" step="any" class="val-input" name="condition_values[]" placeholder="Value (e.g. 500)" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
-                </div>
-                <button type="button" class="remove-btn" style="background: none; border: none; color: #EF4444; cursor: pointer; padding: 4px 8px; font-weight: bold; font-size: 1.2rem;">&times;</button>
-            `;
+    matContainer.querySelectorAll('.field-group').forEach(function (fieldGroup) {
+        if (!fieldGroup.querySelector('.material-select')) return;
+        enhanceMaterialGroup(fieldGroup);
+        fieldGroup.querySelector('.remove-btn').addEventListener('click', function () {
+            matContainer.removeChild(fieldGroup);
+            matCount--;
+            if (matCount === 0) matEmptyState.style.display = 'block';
+        });
+        matCount++;
+    });
 
-            fieldGroup.querySelector('.type-selector').addEventListener('change', function () {
-                const valInput = fieldGroup.querySelector('.val-input');
+    condContainer.querySelectorAll('.field-group').forEach(function (group) {
+        const typeSel = group.querySelector('.type-selector');
+        if (typeSel) {
+            typeSel.addEventListener('change', function () {
+                const valInput = group.querySelector('.val-input');
                 valInput.type = this.value;
-                if(this.value === 'number') valInput.step = 'any';
+                if (this.value === 'number') valInput.step = 'any';
                 else valInput.removeAttribute('step');
             });
-
-            condContainer.appendChild(fieldGroup);
-            condCount++;
-
-            fieldGroup.querySelector('.remove-btn').addEventListener('click', function () {
-                condContainer.removeChild(fieldGroup);
-                condCount--;
-                if (condCount === 0) condEmptyState.style.display = 'block';
-            });
+        }
+        group.querySelector('.remove-btn').addEventListener('click', function () {
+            condContainer.removeChild(group);
+            condCount--;
+            if (condCount === 0) condEmptyState.style.display = 'block';
         });
     });
+
+    const loadPreviousBtn = document.getElementById('load-previous-formulation-btn');
+    if (!previousFormulation || !loadPreviousBtn) {
+        if (loadPreviousBtn) loadPreviousBtn.style.display = 'none';
+    } else {
+        loadPreviousBtn.addEventListener('click', function () {
+            document.querySelector('textarea[name="description"]').value = previousFormulation.description || '';
+            document.querySelector('textarea[name="memo"]').value = previousFormulation.memo || '';
+
+            matContainer.innerHTML = '';
+            matCount = 0;
+            matEmptyState.style.display = 'block';
+            (previousFormulation.ingredients || []).forEach(function (item) { appendMaterialRow(item); });
+
+            condContainer.innerHTML = '';
+            condCount = 0;
+            condEmptyState.style.display = 'block';
+            (previousFormulation.conditions || []).forEach(function (item) { appendConditionRow(item); });
+        });
+    }
+});
 </script>
 {% endblock %}

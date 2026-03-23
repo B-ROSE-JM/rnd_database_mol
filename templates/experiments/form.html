@@ -20,6 +20,10 @@
 
         <!-- Formulation Setup -->
         <div style="margin-bottom: 32px;">
+            <div style="display:flex; justify-content:flex-end; gap:10px; margin-bottom:16px;">
+                <button type="button" id="load-previous-experiment-btn" class="btn-secondary" style="padding:6px 12px;">Load Previous</button>
+                <a href="{% url 'experiments:batch_add' %}" class="btn-success" style="padding:6px 12px;">Batch Log</a>
+            </div>
             <div style="margin-bottom: 16px;">
                 <label style="display: block; margin-bottom: 8px; font-weight: 500; font-size: 0.875rem;">Evaluation Date</label>
                 <input type="text" name="evaluation_date" id="evaluation_date_input" maxlength="8"
@@ -206,6 +210,7 @@
 {% block extra_js %}
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        const previousExperiment = {{ previous_experiment_json|default:'null'|safe }};
         function bindShortDateFormatter(inputId) {
             const input = document.getElementById(inputId);
             if (!input) return;
@@ -335,6 +340,51 @@
                 if (resCount === 0) resEmptyState.style.display = 'block';
             });
         });
+
+        const loadPreviousBtn = document.getElementById('load-previous-experiment-btn');
+        if (!previousExperiment || !loadPreviousBtn) {
+            if (loadPreviousBtn) loadPreviousBtn.style.display = 'none';
+        } else {
+            function addConditionRow(item) {
+                addCondBtn.click();
+                const latestGroup = condContainer.lastElementChild;
+                if (!latestGroup) return;
+                latestGroup.querySelector('input[name="condition_keys[]"]').value = item.key || '';
+                const typeSelect = latestGroup.querySelector('.type-selector');
+                typeSelect.value = item.type || 'text';
+                typeSelect.dispatchEvent(new Event('change'));
+                latestGroup.querySelector('.val-input').value = item.value ?? '';
+            }
+
+            function addResultRow(item) {
+                addResBtn.click();
+                const latestGroup = resContainer.lastElementChild;
+                if (!latestGroup) return;
+                latestGroup.querySelector('input[name="result_keys[]"]').value = item.key || '';
+                const typeSelect = latestGroup.querySelector('.type-selector');
+                typeSelect.value = item.type || 'text';
+                typeSelect.dispatchEvent(new Event('change'));
+                latestGroup.querySelector('.val-input').value = item.value ?? '';
+            }
+
+            loadPreviousBtn.addEventListener('click', function () {
+                if (previousExperiment.formulation_id) {
+                    document.querySelector('select[name="formulation_id"]').value = previousExperiment.formulation_id;
+                }
+                document.querySelector('input[name="test_type"]').value = previousExperiment.test_type || '';
+                document.querySelector('textarea[name="memo"]').value = previousExperiment.memo || '';
+
+                condContainer.innerHTML = '';
+                condCount = 0;
+                condEmptyState.style.display = 'block';
+                (previousExperiment.conditions || []).forEach(addConditionRow);
+
+                resContainer.innerHTML = '';
+                resCount = 0;
+                resEmptyState.style.display = 'block';
+                (previousExperiment.results || []).forEach(addResultRow);
+            });
+        }
 
         window.RndUpload.bindDropZone({
             zoneId: 'raw-drop-zone',

@@ -1,6 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.utils import timezone
+import json
 from .models import Formulation, FormulationIngredient
 from materials.models import Material
 from om.models import OrganicMaterial
@@ -20,28 +21,97 @@ def _normalize_short_date(raw_value):
 
 def _sync_material_catalog():
     for source in OrganicMaterial.objects.all():
+        custom_attributes = dict(source.custom_attributes) if isinstance(source.custom_attributes, dict) else {}
+        custom_attributes['_source_abbr'] = 'OM'
         Material.objects.update_or_create(
             name=source.name,
             material_type=source.material_type,
             defaults={
                 'cost_per_kg': source.cost_per_kg,
                 'is_commercial': source.is_commercial,
-                'custom_attributes': source.custom_attributes if isinstance(source.custom_attributes, dict) else {},
+                'custom_attributes': custom_attributes,
             },
         )
 
     for source in MetalMaterial.objects.all():
+        custom_attributes = dict(source.custom_attributes) if isinstance(source.custom_attributes, dict) else {}
+        custom_attributes['_source_abbr'] = 'MM'
         Material.objects.update_or_create(
             name=source.name,
             material_type=source.material_type,
             defaults={
                 'cost_per_kg': source.cost_per_kg,
                 'is_commercial': source.is_commercial,
-                'custom_attributes': source.custom_attributes if isinstance(source.custom_attributes, dict) else {},
+                'custom_attributes': custom_attributes,
             },
         )
 
-    return Material.objects.all().order_by('name', 'material_type')
+    materials = []
+    for material in Material.objects.all():
+        custom_attributes = material.custom_attributes if isinstance(material.custom_attributes, dict) else {}
+        if '_source_abbr' not in custom_attributes:
+            custom_attributes['_source_abbr'] = 'RM'
+            material.custom_attributes = custom_attributes
+            material.save(update_fields=['custom_attributes'])
+        materials.append(material)
+
+    return sorted(
+        materials,
+        key=lambda material: (
+            (material.custom_attributes or {}).get('_source_abbr', 'RM'),
+            material.material_type.lower(),
+            material.name.lower(),
+        ),
+    )
+
+
+def _get_material_source_abbr(material):
+    custom_attributes = material.custom_attributes if isinstance(material.custom_attributes, dict) else {}
+    return custom_attributes.get('_source_abbr', 'RM')
+
+
+def _build_material_option_html(materials, selected_id=None):
+    options_html = '<option value="">Select a material...</option>'
+    for material in materials:
+        selected = ' selected' if selected_id == material.id else ''
+        source_abbr = _get_material_source_abbr(material)
+        favorite_key = '{}|{}|{}'.format(source_abbr, material.material_type, material.name)
+        option_label = '{} / {} / {}'.format(source_abbr, material.material_type, material.name)
+        options_html += '<option value="{}" data-favorite-key="{}" data-source-abbr="{}"{}>{}</option>'.format(
+            material.id,
+            favorite_key,
+            source_abbr,
+            selected,
+            option_label,
+        )
+    return options_html
+
+
+def _serialize_formulation_payload(formulation):
+    if not formulation:
+        return ''
+
+    payload = {
+        'description': formulation.description,
+        'memo': formulation.memo,
+        'ingredients': [
+            {
+                'material_id': ingredient.material_id,
+                'ratio': ingredient.ratio_or_amount,
+                'unit': ingredient.unit,
+            }
+            for ingredient in formulation.ingredients.all()
+        ],
+        'conditions': [
+            {
+                'key': key,
+                'value': value,
+                'type': 'number' if isinstance(value, (int, float)) else 'text',
+            }
+            for key, value in (formulation.conditions.items() if isinstance(formulation.conditions, dict) else [])
+        ],
+    }
+    return json.dumps(payload)
 
 def formulation_list(request):
     formulations = Formulation.objects.prefetch_related('ingredients__material').all().order_by('-created_at')
@@ -77,9 +147,13 @@ def formulation_add(request):
                 cond_fields.append({'key': k, 'val': '', 'type': 'number'})
             return render(request, 'formulations/form.html', {
                 'materials': materials,
+                'material_options_html': _build_material_option_html(materials),
                 'cond_fields': cond_fields,
                 'manufacture_date': manufacture_date,
                 'form_data': request.POST,
+                'previous_formulation_json': _serialize_formulation_payload(
+                    Formulation.objects.prefetch_related('ingredients').order_by('-created_at').first()
+                ),
             })
         description = request.POST.get('description', '')
         
@@ -137,8 +211,12 @@ def formulation_add(request):
     
     return render(request, 'formulations/form.html', {
         'materials': materials,
+        'material_options_html': _build_material_option_html(materials),
         'cond_fields': cond_fields,
         'manufacture_date': '',
+        'previous_formulation_json': _serialize_formulation_payload(
+            Formulation.objects.prefetch_related('ingredients').order_by('-created_at').first()
+        ),
     })
 
 def formulation_edit(request, pk):
@@ -153,14 +231,8 @@ def formulation_edit(request, pk):
             materials = _sync_material_catalog()
             ingredients_data = []
             for ing in formulation.ingredients.all():
-                options_html = '<option value="">Select a material...</option>'
-                for mat in materials:
-                    selected = ' selected' if ing.material_id == mat.id else ''
-                    options_html += '<option value="{}"{}>{} ({})</option>'.format(
-                        mat.id, selected, mat.name, mat.material_type
-                    )
                 ingredients_data.append({
-                    'options_html': options_html,
+                    'options_html': _build_material_option_html(materials, ing.material_id),
                     'ratio': ing.ratio_or_amount,
                     'unit': ing.unit,
                 })
@@ -176,8 +248,12 @@ def formulation_edit(request, pk):
             return render(request, 'formulations/form.html', {
                 'formulation': formulation,
                 'materials': materials,
+                'material_options_html': _build_material_option_html(materials),
                 'cond_fields': cond_fields,
                 'ingredients_data': ingredients_data,
+                'previous_formulation_json': _serialize_formulation_payload(
+                    Formulation.objects.prefetch_related('ingredients').exclude(pk=formulation.pk).order_by('-created_at').first()
+                ),
             })
         formulation.description = request.POST.get('description', '')
         
@@ -224,14 +300,8 @@ def formulation_edit(request, pk):
     # to avoid using == in template (VSCode formatter strips spaces)
     ingredients_data = []
     for ing in formulation.ingredients.all():
-        options_html = '<option value="">Select a material...</option>'
-        for mat in materials:
-            selected = ' selected' if ing.material_id == mat.id else ''
-            options_html += '<option value="{}"{}>{} ({})</option>'.format(
-                mat.id, selected, mat.name, mat.material_type
-            )
         ingredients_data.append({
-            'options_html': options_html,
+            'options_html': _build_material_option_html(materials, ing.material_id),
             'ratio': ing.ratio_or_amount,
             'unit': ing.unit,
         })
@@ -251,8 +321,12 @@ def formulation_edit(request, pk):
     return render(request, 'formulations/form.html', {
         'formulation': formulation,
         'materials': materials,
+        'material_options_html': _build_material_option_html(materials),
         'cond_fields': cond_fields,
-        'ingredients_data': ingredients_data
+        'ingredients_data': ingredients_data,
+        'previous_formulation_json': _serialize_formulation_payload(
+            Formulation.objects.prefetch_related('ingredients').exclude(pk=formulation.pk).order_by('-created_at').first()
+        ),
     })
 
 

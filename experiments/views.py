@@ -5,6 +5,7 @@ from django.utils import timezone
 from .models import Experiment, ExperimentImage, ExperimentRawData
 from formulations.models import Formulation
 import csv
+import json
 
 
 def _normalize_short_date(raw_value):
@@ -16,6 +17,49 @@ def _normalize_short_date(raw_value):
     if len(digits) != 6:
         raise ValueError('Evaluation date must be entered as YYMMDD or YY-MM-DD.')
     return f'{digits[:2]}-{digits[2:4]}-{digits[4:6]}'
+
+
+def _collect_experiment_fields():
+    all_cond_keys = set()
+    all_res_keys = set()
+    for exp in Experiment.objects.all():
+        if isinstance(exp.conditions, dict):
+            all_cond_keys.update(exp.conditions.keys())
+        if isinstance(exp.results, dict):
+            all_res_keys.update(exp.results.keys())
+
+    cond_fields = [{'key': key, 'val': '', 'type': 'text'} for key in sorted(list(all_cond_keys))]
+    res_fields = [{'key': key, 'val': '', 'type': 'text'} for key in sorted(list(all_res_keys))]
+    return cond_fields, res_fields
+
+
+def _serialize_experiment_payload(experiment):
+    if not experiment:
+        return ''
+
+    payload = {
+        'formulation_id': experiment.formulation_id,
+        'test_type': experiment.test_type,
+        'evaluation_date': experiment.evaluation_date,
+        'memo': experiment.memo,
+        'conditions': [
+            {
+                'key': key,
+                'value': value,
+                'type': 'number' if isinstance(value, (int, float)) else 'text',
+            }
+            for key, value in (experiment.conditions.items() if isinstance(experiment.conditions, dict) else [])
+        ],
+        'results': [
+            {
+                'key': key,
+                'value': value,
+                'type': 'number' if isinstance(value, (int, float)) else 'text',
+            }
+            for key, value in (experiment.results.items() if isinstance(experiment.results, dict) else [])
+        ],
+    }
+    return json.dumps(payload)
 
 def experiment_list(request):
     query = request.GET.get('q', '').strip()
@@ -55,25 +99,16 @@ def experiment_add(request):
         except ValueError as exc:
             messages.error(request, str(exc))
             formulations = Formulation.objects.all()
-            all_cond_keys = set()
-            all_res_keys = set()
-            for exp in Experiment.objects.all():
-                if isinstance(exp.conditions, dict):
-                    all_cond_keys.update(exp.conditions.keys())
-                if isinstance(exp.results, dict):
-                    all_res_keys.update(exp.results.keys())
-            cond_fields = []
-            for k in sorted(list(all_cond_keys)):
-                cond_fields.append({'key': k, 'val': '', 'type': 'text'})
-            res_fields = []
-            for k in sorted(list(all_res_keys)):
-                res_fields.append({'key': k, 'val': '', 'type': 'text'})
+            cond_fields, res_fields = _collect_experiment_fields()
             return render(request, 'experiments/form.html', {
                 'formulations': formulations,
                 'cond_fields': cond_fields,
                 'res_fields': res_fields,
                 'evaluation_date': request.POST.get('evaluation_date', ''),
                 'form_data': request.POST,
+                'previous_experiment_json': _serialize_experiment_payload(
+                    Experiment.objects.order_by('-created_at').first()
+                ),
             })
         
         # Handle dynamic conditions
@@ -134,29 +169,93 @@ def experiment_add(request):
         
     formulations = Formulation.objects.all()
     
-    # Get previously used condition keys and result keys for pre-population
-    all_cond_keys = set()
-    all_res_keys = set()
-    
-    for exp in Experiment.objects.all():
-        if isinstance(exp.conditions, dict):
-            all_cond_keys.update(exp.conditions.keys())
-        if isinstance(exp.results, dict):
-            all_res_keys.update(exp.results.keys())
-            
-    cond_fields = []
-    for k in sorted(list(all_cond_keys)):
-        cond_fields.append({'key': k, 'val': '', 'type': 'text'})
-        
-    res_fields = []
-    for k in sorted(list(all_res_keys)):
-        res_fields.append({'key': k, 'val': '', 'type': 'text'})
+    cond_fields, res_fields = _collect_experiment_fields()
     
     return render(request, 'experiments/form.html', {
         'formulations': formulations,
         'cond_fields': cond_fields,
         'res_fields': res_fields,
         'evaluation_date': '',
+        'previous_experiment_json': _serialize_experiment_payload(
+            Experiment.objects.order_by('-created_at').first()
+        ),
+    })
+
+
+def experiment_batch_add(request):
+    formulations = Formulation.objects.all()
+
+    if request.method == 'POST':
+        try:
+            evaluation_date = _normalize_short_date(request.POST.get('evaluation_date'))
+            common_formulation_id = request.POST.get('formulation_id')
+            payload = json.loads(request.POST.get('batch_payload') or '[]')
+        except (ValueError, json.JSONDecodeError) as exc:
+            messages.error(request, str(exc))
+            cond_fields, res_fields = _collect_experiment_fields()
+            return render(request, 'experiments/batch_form.html', {
+                'formulations': formulations,
+                'cond_fields': cond_fields,
+                'res_fields': res_fields,
+                'evaluation_date': request.POST.get('evaluation_date', ''),
+                'batch_payload': request.POST.get('batch_payload', '[]'),
+                'previous_experiment_json': _serialize_experiment_payload(
+                    Experiment.objects.order_by('-created_at').first()
+                ),
+            })
+
+        created_count = 0
+        for item in payload:
+            formulation_id = item.get('formulation_id') or common_formulation_id
+            test_type = (item.get('test_type') or '').strip()
+            if not formulation_id or not test_type:
+                continue
+
+            conditions = {}
+            for condition in item.get('conditions', []):
+                key = str(condition.get('key', '')).strip()
+                value = str(condition.get('value', '')).strip()
+                if not key or not value:
+                    continue
+                try:
+                    conditions[key] = float(value)
+                except ValueError:
+                    conditions[key] = value
+
+            results = {}
+            for result in item.get('results', []):
+                key = str(result.get('key', '')).strip()
+                value = str(result.get('value', '')).strip()
+                if not key or not value:
+                    continue
+                try:
+                    results[key] = float(value)
+                except ValueError:
+                    results[key] = value
+
+            Experiment.objects.create(
+                formulation_id=formulation_id,
+                test_type=test_type,
+                evaluation_date=evaluation_date,
+                memo=(item.get('memo') or '').strip(),
+                conditions=conditions,
+                results=results,
+            )
+            created_count += 1
+
+        messages.success(request, '{} experiments logged successfully.'.format(created_count))
+        return redirect('experiments:list')
+
+    cond_fields, res_fields = _collect_experiment_fields()
+    return render(request, 'experiments/batch_form.html', {
+        'formulations': formulations,
+        'cond_fields': cond_fields,
+        'res_fields': res_fields,
+        'evaluation_date': '',
+        'batch_payload': '[]',
+        'previous_experiment_json': _serialize_experiment_payload(
+            Experiment.objects.order_by('-created_at').first()
+        ),
     })
 
 
