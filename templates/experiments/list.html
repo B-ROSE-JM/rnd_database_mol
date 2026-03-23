@@ -39,7 +39,7 @@
             </button>
         </div>
 
-        <table id="data-table" class="display" style="width: 100%; border-collapse: collapse; text-align: left;">
+        <table id="data-table" style="width: 100%; border-collapse: collapse; text-align: left;">
             <thead style="background-color: #F9FAFB; color: var(--text-muted); font-size: 0.875rem; border-bottom: 1px solid var(--border-color);">
                 <tr>
                     <th style="padding: 12px 16px; width: 40px; text-align: center;" data-filter="none">
@@ -81,9 +81,7 @@
                         <input type="checkbox" name="exp_ids" value="{{ exp.id }}" class="exp-checkbox" style="cursor: pointer;">
                     </td>
                     <td style="padding: 14px 16px; font-weight: 600; color: var(--text-main);">
-                        <a href="#" style="color: var(--primary-color); text-decoration: none;">
-                            {% if exp.formulation %}{{ exp.formulation.name }}{% else %}Unknown{% endif %}
-                        </a>
+                        {% if exp.formulation %}{{ exp.formulation.name }}{% else %}Unknown{% endif %}
                     </td>
                     <td style="padding: 14px 16px;">
                         <span style="background-color: #FEE2E2; color: #991B1B; padding: 4px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600;">{{ exp.test_type }}</span>
@@ -118,7 +116,10 @@
                     </td>
                     <td style="padding: 14px 16px; text-align: right;">
                         <a href="{% url 'experiments:edit' exp.id %}" style="color: #4B5563; text-decoration: none; margin-right: 12px; font-size: 0.875rem;">Edit</a>
-                        <a href="{% url 'experiments:delete' exp.id %}" style="color: #EF4444; text-decoration: none; font-size: 0.875rem;" onclick="return confirm('Delete this experiment?');">Delete</a>
+                        <form method="post" action="{% url 'experiments:delete' exp.id %}" class="inline-action-form" onsubmit="return confirm('Delete this experiment?');">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-link-danger" style="font-size: 0.875rem;">Delete</button>
+                        </form>
                     </td>
                 </tr>
                 {% endfor %}
@@ -132,77 +133,6 @@
     </div>
     {% endif %}
 
-    <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        // === DataTables Init ===
-        const table = $('#data-table').DataTable({ 
-            pageLength: 25, order: [], orderCellsTop: true, 
-            columnDefs: [{ orderable: false, targets: [0,-1,-2,-3] }], 
-            language: { search: "Global Search:" } 
-        });
-
-        // === Populate Filter Rows ===
-        const headerRow = document.querySelector('#data-table thead tr:first-child');
-        const ths = headerRow.querySelectorAll('th');
-        const textRow = document.querySelector('.filter-row-text');
-        const rangeRow = document.querySelector('.filter-row-range');
-
-        ths.forEach((th, idx) => {
-            const ft = th.dataset.filter || 'none';
-            const tTh = textRow.cells[idx];
-            const rTh = rangeRow.cells[idx];
-            if (ft === 'text') {
-                tTh.innerHTML = `<input type="text" class="col-filter-input cf-text" data-col="${idx}" placeholder="🔍 Search...">`;
-            } else if (ft === 'num') {
-                tTh.innerHTML = `<input type="text" class="col-filter-input cf-text" data-col="${idx}" placeholder="🔍 Search...">`;
-                rTh.innerHTML = `<div class="range-wrap"><input type="number" class="col-filter-input cf-min" data-col="${idx}" placeholder="Min" step="any"><input type="number" class="col-filter-input cf-max" data-col="${idx}" placeholder="Max" step="any"></div>`;
-            }
-        });
-
-        // === Filter Toggle Logic ===
-        const toggleBtn = document.getElementById('filter-toggle-btn');
-        toggleBtn.addEventListener('click', function() {
-            const isVisible = textRow.style.display !== 'none';
-            if (isVisible) {
-                textRow.style.display = 'none';
-                rangeRow.style.display = 'none';
-                this.style.backgroundColor = '#6366F1';
-            } else {
-                textRow.style.display = 'table-row';
-                rangeRow.style.display = 'table-row';
-                this.style.backgroundColor = '#4F46E5';
-            }
-            table.columns.adjust().draw();
-        });
-
-        document.querySelectorAll('.cf-text').forEach(i => { i.addEventListener('keyup', function() { table.column(+this.dataset.col).search(this.value).draw(); }); });
-        document.querySelectorAll('.cf-min, .cf-max').forEach(i => { i.addEventListener('keyup', function() { table.draw(); }); i.addEventListener('change', function() { table.draw(); }); });
-        $.fn.dataTable.ext.search.push(function(settings, data) {
-            if (settings.nTable.id !== 'data-table') return true;
-            const mins = document.querySelectorAll('.cf-min');
-            for (const mi of mins) {
-                const col = +mi.dataset.col, mx = document.querySelector(`.cf-max[data-col="${col}"]`);
-                const minV = parseFloat(mi.value), maxV = mx ? parseFloat(mx.value) : NaN;
-                if (isNaN(minV) && isNaN(maxV)) continue;
-                const raw = data[col].trim(); if (raw === '-' || raw === '' || raw === 'None') return false;
-                const val = parseFloat(raw.replace(/[^0-9.-]/g, '')); if (isNaN(val)) return false;
-                if (!isNaN(minV) && val < minV) return false; if (!isNaN(maxV) && val > maxV) return false;
-            } return true;
-        });
-
-        // === Compare & Checkbox ===
-        const selectAll = document.getElementById('select-all'), compareBtn = document.getElementById('compare-btn'), compareForm = document.getElementById('compare-form');
-        function updateCompareBtn() { const c = table.$('.exp-checkbox:checked').length; compareBtn.disabled = c < 2; compareBtn.style.opacity = c >= 2 ? '1' : '0.5'; }
-        if (selectAll) selectAll.addEventListener('change', function() { table.rows({search:'applied'}).nodes().to$().find('.exp-checkbox').prop('checked', this.checked); updateCompareBtn(); });
-        $('#data-table tbody').on('change', '.exp-checkbox', function() { updateCompareBtn(); const v = table.rows({search:'applied'}).nodes().to$().find('.exp-checkbox'); if (selectAll) selectAll.checked = v.length > 0 && v.length === v.filter(':checked').length; });
-        $(compareForm).on('submit', function(e) {
-            $(this).find('input[type="hidden"][name="exp_ids"]').remove();
-            table.$('.exp-checkbox:checked').each(function() { if (!$.contains(document, this)) $(compareForm).append($('<input>').attr('type','hidden').attr('name', this.name).val(this.value)); });
-        });
-    });
-    </script>
-
-    <!-- Raw Data Modal -->
     <div id="raw-data-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background-color:rgba(0,0,0,0.5);z-index:10000;justify-content:center;align-items:center;">
         <div style="background-color:white;border-radius:8px;width:90%;max-width:500px;padding:24px;box-shadow:0 10px 25px rgba(0,0,0,0.2);position:relative;">
             <div style="position:absolute;top:16px;right:20px;cursor:pointer;color:#9CA3AF;font-size:1.5rem;" id="raw-data-close">&times;</div>
@@ -211,21 +141,6 @@
         </div>
     </div>
 
-    <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const rawModal = document.getElementById('raw-data-modal'), rawList = document.getElementById('raw-data-list');
-        document.getElementById('raw-data-close').addEventListener('click', () => rawModal.style.display = 'none');
-        rawModal.addEventListener('click', e => { if (e.target === rawModal) rawModal.style.display = 'none'; });
-        document.querySelectorAll('.raw-data-trigger-btn').forEach(btn => {
-            btn.addEventListener('click', function(e) {
-                e.preventDefault(); rawList.innerHTML = '';
-                try { JSON.parse(this.getAttribute('data-files')).forEach(f => { let n = f.name; if (n.includes('/') || n.includes('\\')) n = n.split('/').pop().split('\\').pop(); const li = document.createElement('li'); li.style.cssText = 'padding:12px 0;border-bottom:1px solid #F3F4F6;'; li.innerHTML = `<a href="${f.url}" target="_blank" style="color:#2563EB;text-decoration:none;display:flex;align-items:center;gap:8px;font-weight:500;"><i class="fas fa-file-csv" style="color:#10B981;font-size:1.2rem;"></i><span style="word-break:break-all;">${n}</span></a>`; rawList.appendChild(li); }); rawModal.style.display = 'flex'; } catch(e) { console.error(e); }
-            });
-        });
-    });
-    </script>
-
-    <!-- Image Gallery Modal -->
     <div id="image-gallery-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background-color:rgba(0,0,0,0.85);z-index:9999;justify-content:center;align-items:center;flex-direction:column;">
         <div style="position:absolute;top:20px;right:30px;cursor:pointer;color:white;font-size:2rem;" id="gallery-close">&times;</div>
         <div style="display:flex;align-items:center;justify-content:center;width:100%;max-width:1200px;padding:0 40px;position:relative;">
@@ -236,19 +151,100 @@
         </div>
         <div id="gallery-counter" style="color:white;margin-top:50px;font-size:1.1rem;font-weight:500;"></div>
     </div>
-
-    <script>
-    document.addEventListener('DOMContentLoaded', function () {
-        const gM = document.getElementById('image-gallery-modal'), gI = document.getElementById('gallery-image'), gC = document.getElementById('gallery-caption'), gCl = document.getElementById('gallery-close'), gP = document.getElementById('gallery-prev'), gN = document.getElementById('gallery-next'), gCt = document.getElementById('gallery-counter');
-        let gImgs = [], gIdx = 0;
-        function updG() { gI.src = gImgs[gIdx].url; gC.innerText = gImgs[gIdx].desc || ''; gCt.innerText = `${gIdx+1} / ${gImgs.length}`; }
-        document.querySelectorAll('.gallery-trigger-btn').forEach(b => b.addEventListener('click', function(e) { e.preventDefault(); try { gImgs = JSON.parse(this.getAttribute('data-images')); } catch(e) { gImgs = []; } if (gImgs.length) { gIdx = 0; updG(); gM.style.display = 'flex'; } }));
-        gP.addEventListener('click', e => { e.stopPropagation(); if (gImgs.length > 1) { gIdx = gIdx > 0 ? gIdx - 1 : gImgs.length - 1; updG(); }});
-        gN.addEventListener('click', e => { e.stopPropagation(); if (gImgs.length > 1) { gIdx = gIdx < gImgs.length - 1 ? gIdx + 1 : 0; updG(); }});
-        gCl.addEventListener('click', () => gM.style.display = 'none');
-        gM.addEventListener('click', e => { if (e.target === gM) gM.style.display = 'none'; });
-        document.addEventListener('keydown', e => { if (gM.style.display === 'flex') { if (e.key === 'Escape') gM.style.display = 'none'; if (e.key === 'ArrowLeft') gP.click(); if (e.key === 'ArrowRight') gN.click(); }});
-    });
-    </script>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    window.RndTable.initFilterTable({
+        tableId: 'data-table',
+        toggleButtonId: 'filter-toggle-btn'
+    });
+
+    const compareButton = document.getElementById('compare-btn');
+    const compareForm = document.getElementById('compare-form');
+    const selectionApi = window.RndTable.initCheckboxSelection({
+        tableId: 'data-table',
+        selectAllId: 'select-all',
+        rowCheckboxSelector: '.exp-checkbox',
+        onChange: function (checkboxes) {
+            const checkedCount = checkboxes.filter(function (checkbox) { return checkbox.checked; }).length;
+            compareButton.disabled = checkedCount < 2;
+            compareButton.style.opacity = checkedCount >= 2 ? '1' : '0.5';
+        }
+    });
+
+    compareForm.addEventListener('submit', function () {
+        compareForm.querySelectorAll('input[type="hidden"][name="exp_ids"]').forEach(function (input) {
+            input.remove();
+        });
+        selectionApi.getCheckedValues().forEach(function (value) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'exp_ids';
+            input.value = value;
+            compareForm.appendChild(input);
+        });
+    });
+
+    const rawModal = document.getElementById('raw-data-modal');
+    const rawList = document.getElementById('raw-data-list');
+    document.getElementById('raw-data-close').addEventListener('click', function () { rawModal.style.display = 'none'; });
+    rawModal.addEventListener('click', function (event) { if (event.target === rawModal) rawModal.style.display = 'none'; });
+    document.querySelectorAll('.raw-data-trigger-btn').forEach(function (button) {
+        button.addEventListener('click', function (event) {
+            event.preventDefault();
+            rawList.innerHTML = '';
+            try {
+                JSON.parse(this.getAttribute('data-files')).forEach(function (file) {
+                    let name = file.name;
+                    if (name.includes('/') || name.includes('\\')) name = name.split('/').pop().split('\\').pop();
+                    const item = document.createElement('li');
+                    item.style.cssText = 'padding:12px 0;border-bottom:1px solid #F3F4F6;';
+                    item.innerHTML = '<a href="' + file.url + '" target="_blank" style="color:#2563EB;text-decoration:none;display:flex;align-items:center;gap:8px;font-weight:500;"><i class="fas fa-file-csv" style="color:#10B981;font-size:1.2rem;"></i><span style="word-break:break-all;">' + name + '</span></a>';
+                    rawList.appendChild(item);
+                });
+                rawModal.style.display = 'flex';
+            } catch (error) {
+                console.error(error);
+            }
+        });
+    });
+
+    const galleryModal = document.getElementById('image-gallery-modal');
+    const galleryImage = document.getElementById('gallery-image');
+    const galleryCaption = document.getElementById('gallery-caption');
+    const galleryCounter = document.getElementById('gallery-counter');
+    let galleryImages = [];
+    let galleryIndex = 0;
+    function renderGallery() {
+        galleryImage.src = galleryImages[galleryIndex].url;
+        galleryCaption.innerText = galleryImages[galleryIndex].desc || '';
+        galleryCounter.innerText = (galleryIndex + 1) + ' / ' + galleryImages.length;
+    }
+    document.querySelectorAll('.gallery-trigger-btn').forEach(function (button) {
+        button.addEventListener('click', function (event) {
+            event.preventDefault();
+            try { galleryImages = JSON.parse(this.getAttribute('data-images')); } catch (error) { galleryImages = []; }
+            if (!galleryImages.length) return;
+            galleryIndex = 0;
+            renderGallery();
+            galleryModal.style.display = 'flex';
+        });
+    });
+    document.getElementById('gallery-prev').addEventListener('click', function (event) {
+        event.stopPropagation();
+        if (galleryImages.length < 2) return;
+        galleryIndex = galleryIndex > 0 ? galleryIndex - 1 : galleryImages.length - 1;
+        renderGallery();
+    });
+    document.getElementById('gallery-next').addEventListener('click', function (event) {
+        event.stopPropagation();
+        if (galleryImages.length < 2) return;
+        galleryIndex = galleryIndex < galleryImages.length - 1 ? galleryIndex + 1 : 0;
+        renderGallery();
+    });
+    document.getElementById('gallery-close').addEventListener('click', function () { galleryModal.style.display = 'none'; });
+    galleryModal.addEventListener('click', function (event) { if (event.target === galleryModal) galleryModal.style.display = 'none'; });
+});
+</script>
 {% endblock %}

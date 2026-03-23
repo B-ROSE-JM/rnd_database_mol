@@ -193,6 +193,10 @@ def experiment_compare(request):
     })
 
 def experiment_delete(request, pk):
+    if request.method != 'POST':
+        messages.error(request, 'Delete must be requested with POST.')
+        return redirect('experiments:list')
+
     exp = get_object_or_404(Experiment, pk=pk)
     exp.delete()
     messages.success(request, 'Experiment deleted successfully.')

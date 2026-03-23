@@ -84,7 +84,10 @@
                 <td style="padding: 16px 24px; text-align: right;">
                     <a href="{% url 'materials:edit' mat.id %}"
                         style="color: var(--primary-color); text-decoration: none; font-weight: 500; margin-right: 12px;">Edit</a>
-                    <a href="#" style="color: #EF4444; text-decoration: none; font-weight: 500;">Delete</a>
+                    <form method="post" action="{% url 'materials:delete' mat.id %}" class="inline-action-form" onsubmit="return confirm('Delete this material?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-link-danger" style="font-weight: 500;">Delete</button>
+                    </form>
                 </td>
             </tr>
             {% empty %}

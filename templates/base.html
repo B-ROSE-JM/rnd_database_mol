@@ -212,6 +212,19 @@
         .btn-success:hover {
             background-color: #059669;
         }
+
+        .inline-action-form {
+            display: inline;
+        }
+
+        .btn-link-danger {
+            background: none;
+            border: none;
+            color: #EF4444;
+            cursor: pointer;
+            font: inherit;
+            padding: 0;
+        }
     </style>
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -275,6 +288,171 @@
 
     <!-- DataTables JS -->
     <script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+    <script>
+        window.RndTable = {
+            initFilterTable: function (options) {
+                const table = document.getElementById(options.tableId);
+                if (!table) return null;
+
+                const headerRow = table.querySelector('thead tr:first-child');
+                const textRow = table.querySelector(options.textRowSelector || '.filter-row-text');
+                const rangeRow = table.querySelector(options.rangeRowSelector || '.filter-row-range');
+                const toggleBtn = document.getElementById(options.toggleButtonId);
+                const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
+                const headerCells = headerRow ? Array.from(headerRow.cells) : [];
+
+                if (textRow && rangeRow && headerCells.length) {
+                    headerCells.forEach((th, idx) => {
+                        const filterType = th.dataset.filter || 'none';
+                        const textCell = textRow.cells[idx];
+                        const rangeCell = rangeRow.cells[idx];
+                        if (!textCell || !rangeCell) return;
+
+                        if (filterType === 'text') {
+                            textCell.innerHTML = '<input type="text" class="col-filter-input cf-text" data-col="' + idx + '" placeholder="Search...">';
+                        } else if (filterType === 'num') {
+                            textCell.innerHTML = '<input type="text" class="col-filter-input cf-text" data-col="' + idx + '" placeholder="Search...">';
+                            rangeCell.innerHTML = '<div class="range-wrap"><input type="number" class="col-filter-input cf-min" data-col="' + idx + '" placeholder="Min" step="any"><input type="number" class="col-filter-input cf-max" data-col="' + idx + '" placeholder="Max" step="any"></div>';
+                        }
+                    });
+                }
+
+                const applyFilters = function () {
+                    const textInputs = Array.from(table.querySelectorAll('.cf-text'));
+                    const minInputs = Array.from(table.querySelectorAll('.cf-min'));
+
+                    bodyRows.forEach((row) => {
+                        if (row.cells.length === 1 && row.cells[0].colSpan > 1) {
+                            row.style.display = '';
+                            return;
+                        }
+
+                        let visible = true;
+
+                        for (const input of textInputs) {
+                            const col = parseInt(input.dataset.col, 10);
+                            const query = input.value.trim().toLowerCase();
+                            if (!query) continue;
+                            const cellText = (row.cells[col] ? row.cells[col].textContent : '').toLowerCase();
+                            if (!cellText.includes(query)) {
+                                visible = false;
+                                break;
+                            }
+                        }
+
+                        if (visible) {
+                            for (const minInput of minInputs) {
+                                const col = parseInt(minInput.dataset.col, 10);
+                                const maxInput = table.querySelector('.cf-max[data-col="' + col + '"]');
+                                const minValue = parseFloat(minInput.value);
+                                const maxValue = maxInput ? parseFloat(maxInput.value) : NaN;
+                                if (isNaN(minValue) && isNaN(maxValue)) continue;
+
+                                const raw = row.cells[col] ? row.cells[col].textContent.trim() : '';
+                                const numericValue = parseFloat(raw.replace(/[^0-9.\-]/g, ''));
+                                if (raw === '-' || raw === '' || raw === 'None' || isNaN(numericValue)) {
+                                    visible = false;
+                                    break;
+                                }
+                                if (!isNaN(minValue) && numericValue < minValue) {
+                                    visible = false;
+                                    break;
+                                }
+                                if (!isNaN(maxValue) && numericValue > maxValue) {
+                                    visible = false;
+                                    break;
+                                }
+                            }
+                        }
+
+                        row.style.display = visible ? '' : 'none';
+                    });
+
+                    if (typeof options.afterFilter === 'function') {
+                        options.afterFilter();
+                    }
+                };
+
+                table.addEventListener('input', function (event) {
+                    if (event.target.matches('.cf-text, .cf-min, .cf-max')) {
+                        applyFilters();
+                    }
+                });
+                table.addEventListener('change', function (event) {
+                    if (event.target.matches('.cf-min, .cf-max')) {
+                        applyFilters();
+                    }
+                });
+
+                if (toggleBtn && textRow && rangeRow) {
+                    toggleBtn.addEventListener('click', function () {
+                        const visible = textRow.style.display !== 'none';
+                        textRow.style.display = visible ? 'none' : 'table-row';
+                        rangeRow.style.display = visible ? 'none' : 'table-row';
+                        this.style.backgroundColor = visible ? '#6366F1' : '#4F46E5';
+                    });
+                }
+
+                return {
+                    table: table,
+                    bodyRows: bodyRows,
+                    applyFilters: applyFilters,
+                    getVisibleRows: function () {
+                        return bodyRows.filter((row) => row.style.display !== 'none');
+                    }
+                };
+            },
+
+            initCheckboxSelection: function (options) {
+                const table = document.getElementById(options.tableId);
+                if (!table) return null;
+
+                const selectAll = document.getElementById(options.selectAllId);
+                const getRows = function () {
+                    return Array.from(table.querySelectorAll('tbody tr')).filter((row) => row.style.display !== 'none');
+                };
+                const getCheckboxes = function () {
+                    return Array.from(table.querySelectorAll(options.rowCheckboxSelector));
+                };
+                const getVisibleCheckboxes = function () {
+                    return getRows()
+                        .map((row) => row.querySelector(options.rowCheckboxSelector))
+                        .filter(Boolean);
+                };
+                const notify = function () {
+                    if (typeof options.onChange === 'function') {
+                        options.onChange(getCheckboxes());
+                    }
+                };
+
+                if (selectAll) {
+                    selectAll.addEventListener('change', function () {
+                        getVisibleCheckboxes().forEach((checkbox) => {
+                            checkbox.checked = this.checked;
+                        });
+                        notify();
+                    });
+                }
+
+                table.addEventListener('change', function (event) {
+                    if (!event.target.matches(options.rowCheckboxSelector)) return;
+                    const visibleCheckboxes = getVisibleCheckboxes();
+                    if (selectAll) {
+                        selectAll.checked = visibleCheckboxes.length > 0 && visibleCheckboxes.every((checkbox) => checkbox.checked);
+                    }
+                    notify();
+                });
+
+                return {
+                    getCheckboxes: getCheckboxes,
+                    getCheckedValues: function () {
+                        return getCheckboxes().filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.value);
+                    },
+                    refresh: notify
+                };
+            }
+        };
+    </script>
     {% block extra_js %}{% endblock %}
 </body>
 

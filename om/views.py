@@ -281,3 +281,14 @@ def om_batch_delete(request):
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=405)
+
+
+def om_delete(request, pk):
+    if request.method != 'POST':
+        messages.error(request, 'Delete must be requested with POST.')
+        return redirect('om:list')
+
+    om = get_object_or_404(OrganicMaterial, pk=pk)
+    om.delete()
+    messages.success(request, 'Organic material deleted successfully.')
+    return redirect('om:list')

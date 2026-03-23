@@ -225,3 +225,14 @@ def formulation_edit(request, pk):
         'cond_fields': cond_fields,
         'ingredients_data': ingredients_data
     })
+
+
+def formulation_delete(request, pk):
+    if request.method != 'POST':
+        messages.error(request, 'Delete must be requested with POST.')
+        return redirect('formulations:list')
+
+    formulation = get_object_or_404(Formulation, pk=pk)
+    formulation.delete()
+    messages.success(request, 'Formulation deleted successfully.')
+    return redirect('formulations:list')

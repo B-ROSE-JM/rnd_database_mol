@@ -15,7 +15,6 @@
     .filter-row-range th { border-bottom: 2px solid #DBEAFE !important; }
     .range-wrap { display: flex; gap: 2px; }
     .range-wrap input { width: 50%; min-width: 0; text-align: center; }
-    /* Spreadsheet batch import */
     .batch-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
     .batch-table th { background: #F1F5F9; padding: 8px 10px; border: 1px solid #E2E8F0; font-weight: 600; color: #374151; text-align: left; white-space: nowrap; }
     .batch-table td { padding: 0; border: 1px solid #E2E8F0; }
@@ -43,8 +42,11 @@
         <button id="om-batch-import-btn" class="btn-success">
             <i class="fas fa-file-excel"></i> Batch Add (Excel Paste)
         </button>
+        <button id="om-batch-delete-btn" class="btn-link-danger" style="display: none; padding: 8px 0;">
+            Delete Selected (<span id="om-selected-count">0</span>)
+        </button>
     </div>
-    <table id="data-table" class="display" style="width: 100%; border-collapse: collapse; text-align: left;">
+    <table id="data-table" style="width: 100%; border-collapse: collapse; text-align: left;">
         <thead style="background-color: #F9FAFB; color: var(--text-muted); font-size: 0.875rem; border-bottom: 1px solid var(--border-color);">
             <tr>
                 <th style="padding: 12px 16px; width: 40px; text-align: center;" data-filter="none">
@@ -149,7 +151,10 @@
                 </td>
                 <td style="padding: 14px 16px; text-align: right;">
                     <a href="{% url 'om:edit' mat.id %}" style="color: var(--primary-color); text-decoration: none; font-weight: 500; margin-right: 12px;">Edit</a>
-                    <a href="#" style="color: #EF4444; text-decoration: none; font-weight: 500;">Delete</a>
+                    <form method="post" action="{% url 'om:delete' mat.id %}" class="inline-action-form" onsubmit="return confirm('Delete this organic material?');">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-link-danger" style="font-weight: 500;">Delete</button>
+                    </form>
                 </td>
             </tr>
             {% endfor %}
@@ -198,8 +203,16 @@
                         <th>name *</th>
                         <th>material_type</th>
                         <th>cost_per_kg</th>
-                        <th>custom_attr_1</th>
-                        <th>custom_attr_2</th>
+                        {% if slot_config %}
+                            {% if slot_config.slot_1_name %}<th>{{ slot_config.slot_1_name }}</th>{% endif %}
+                            {% if slot_config.slot_2_name %}<th>{{ slot_config.slot_2_name }}</th>{% endif %}
+                            {% if slot_config.slot_3_name %}<th>{{ slot_config.slot_3_name }}</th>{% endif %}
+                            {% if slot_config.slot_4_name %}<th>{{ slot_config.slot_4_name }}</th>{% endif %}
+                            {% if slot_config.slot_5_name %}<th>{{ slot_config.slot_5_name }}</th>{% endif %}
+                        {% endif %}
+                        {% for key in custom_keys %}
+                        <th>{{ key }}</th>
+                        {% endfor %}
                         <th style="width: 36px; text-align: center;">
                             <button type="button" id="batch-add-col" title="Add Column" style="background: none; border: none; color: #3B82F6; cursor: pointer; font-size: 1rem; font-weight: 700;">+</button>
                         </th>
@@ -220,321 +233,306 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // === DataTables Init ===
-    const table = $('#data-table').DataTable({
-        pageLength: 25, order: [[5, "desc"]], orderCellsTop: true,
-        columnDefs: [{ orderable: false, targets: [0, 4, -1, -2, -3] }],
-        language: { search: "Global Search:" }
+    const defaultBatchColumns = Array.from(new Set([
+        'name',
+        'material_type',
+        'cost_per_kg'
+        {% if slot_config %}
+            {% if slot_config.slot_1_name %}, '{{ slot_config.slot_1_name|escapejs }}'{% endif %}
+            {% if slot_config.slot_2_name %}, '{{ slot_config.slot_2_name|escapejs }}'{% endif %}
+            {% if slot_config.slot_3_name %}, '{{ slot_config.slot_3_name|escapejs }}'{% endif %}
+            {% if slot_config.slot_4_name %}, '{{ slot_config.slot_4_name|escapejs }}'{% endif %}
+            {% if slot_config.slot_5_name %}, '{{ slot_config.slot_5_name|escapejs }}'{% endif %}
+        {% endif %}
+        {% for key in custom_keys %}, '{{ key|escapejs }}'{% endfor %}
+    ]));
+
+    const tableApi = window.RndTable.initFilterTable({
+        tableId: 'data-table',
+        toggleButtonId: 'filter-toggle-btn'
     });
 
-    // === Populate Filter Rows ===
-    const headerRow = document.querySelector('#data-table thead tr:first-child');
-    const ths = headerRow.querySelectorAll('th');
-    const textRow = document.querySelector('.filter-row-text');
-    const rangeRow = document.querySelector('.filter-row-range');
-
-    ths.forEach((th, idx) => {
-        const ft = th.dataset.filter || 'none';
-        const tTh = textRow.cells[idx];
-        const rTh = rangeRow.cells[idx];
-        if (ft === 'text') {
-            tTh.innerHTML = `<input type="text" class="col-filter-input cf-text" data-col="${idx}" placeholder="🔍 Search...">`;
-        } else if (ft === 'num') {
-            tTh.innerHTML = `<input type="text" class="col-filter-input cf-text" data-col="${idx}" placeholder="🔍 Search...">`;
-            rTh.innerHTML = `<div class="range-wrap"><input type="number" class="col-filter-input cf-min" data-col="${idx}" placeholder="Min" step="any"><input type="number" class="col-filter-input cf-max" data-col="${idx}" placeholder="Max" step="any"></div>`;
-        }
-    });
-
-    // === Filter Toggle Logic ===
-    const toggleBtn = document.getElementById('filter-toggle-btn');
-    toggleBtn.addEventListener('click', function() {
-        const isVisible = textRow.style.display !== 'none';
-        if (isVisible) {
-            textRow.style.display = 'none';
-            rangeRow.style.display = 'none';
-            this.style.backgroundColor = '#6366F1';
-        } else {
-            textRow.style.display = 'table-row';
-            rangeRow.style.display = 'table-row';
-            this.style.backgroundColor = '#4F46E5';
-        }
-        table.columns.adjust().draw();
-    });
-
-    // Per-column text search
-    document.querySelectorAll('.cf-text').forEach(input => {
-        input.addEventListener('keyup', function() { table.column(+this.dataset.col).search(this.value).draw(); });
-    });
-    // Range filter
-    document.querySelectorAll('.cf-min, .cf-max').forEach(input => {
-        input.addEventListener('keyup', function() { table.draw(); });
-        input.addEventListener('change', function() { table.draw(); });
-    });
-    $.fn.dataTable.ext.search.push(function(settings, data, dataIndex) {
-        if (settings.nTable.id !== 'data-table') return true;
-        const mins = document.querySelectorAll('.cf-min');
-        for (const mi of mins) {
-            const col = +mi.dataset.col;
-            const mx = document.querySelector(`.cf-max[data-col="${col}"]`);
-            const minV = parseFloat(mi.value), maxV = mx ? parseFloat(mx.value) : NaN;
-            if (isNaN(minV) && isNaN(maxV)) continue;
-            const raw = data[col].trim();
-            if (raw === '-' || raw === '' || raw === 'None') return false;
-            const val = parseFloat(raw.replace(/[^0-9.-]/g, ''));
-            if (isNaN(val)) return false;
-            if (!isNaN(minV) && val < minV) return false;
-            if (!isNaN(maxV) && val > maxV) return false;
-        }
-        return true;
-    });
-
-    // === Bulk Delete ===
     const batchDeleteBtn = document.getElementById('om-batch-delete-btn');
-    const selectedCountSpan = document.getElementById('om-selected-count');
-    const selectAllCheckbox = document.getElementById('om-select-all');
-
-    function updateDeleteBtnVisibility() {
-        const checkedCount = table.$('.om-row-checkbox:checked').length;
-        selectedCountSpan.innerText = checkedCount;
-        batchDeleteBtn.style.display = checkedCount > 0 ? 'inline-block' : 'none';
-    }
-
-    if (selectAllCheckbox) {
-        selectAllCheckbox.addEventListener('change', function() {
-            table.rows({search: 'applied'}).nodes().to$().find('.om-row-checkbox').prop('checked', this.checked);
-            updateDeleteBtnVisibility();
-        });
-    }
-    $('#data-table tbody').on('change', '.om-row-checkbox', function() {
-        updateDeleteBtnVisibility();
-        const vis = table.rows({search: 'applied'}).nodes().to$().find('.om-row-checkbox');
-        if (selectAllCheckbox) selectAllCheckbox.checked = vis.length > 0 && vis.length === vis.filter(':checked').length;
+    const selectedCount = document.getElementById('om-selected-count');
+    const selectionApi = window.RndTable.initCheckboxSelection({
+        tableId: 'data-table',
+        selectAllId: 'om-select-all',
+        rowCheckboxSelector: '.om-row-checkbox',
+        onChange: function (checkboxes) {
+            const checkedCount = checkboxes.filter((checkbox) => checkbox.checked).length;
+            selectedCount.innerText = checkedCount;
+            batchDeleteBtn.style.display = checkedCount > 0 ? 'inline-block' : 'none';
+        }
     });
 
-    if (batchDeleteBtn) {
-        batchDeleteBtn.addEventListener('click', async () => {
-            const ids = Array.from(table.$('.om-row-checkbox:checked')).map(cb => cb.value);
-            if (!ids.length) return;
-            if (!confirm(`Delete ${ids.length} selected row(s)? This cannot be undone.`)) return;
-            batchDeleteBtn.disabled = true; batchDeleteBtn.innerText = 'Deleting...';
-            try {
-                const resp = await fetch("{% url 'om:batch_delete' %}", { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' }, body: JSON.stringify({ mat_ids: ids }) });
-                const res = await resp.json();
-                if (resp.ok && res.status === 'success') { alert(`Deleted ${res.deleted_count} items.`); window.location.reload(); }
-                else { alert(`Failed: ${res.message}`); batchDeleteBtn.disabled = false; updateDeleteBtnVisibility(); }
-            } catch (e) { alert('Error during delete.'); batchDeleteBtn.disabled = false; updateDeleteBtnVisibility(); }
-        });
-    }
+    batchDeleteBtn.addEventListener('click', async function () {
+        const ids = selectionApi.getCheckedValues();
+        if (!ids.length) return;
+        if (!confirm('Delete ' + ids.length + ' selected row(s)? This cannot be undone.')) return;
 
-    // === Modals: Raw Data ===
+        batchDeleteBtn.disabled = true;
+        batchDeleteBtn.innerText = 'Deleting...';
+        try {
+            const response = await fetch("{% url 'om:batch_delete' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token }}'
+                },
+                body: JSON.stringify({ mat_ids: ids })
+            });
+            const result = await response.json();
+            if (response.ok && result.status === 'success') {
+                window.location.reload();
+                return;
+            }
+            alert(result.message || 'Delete failed.');
+        } catch (error) {
+            alert('Error during delete.');
+        }
+        batchDeleteBtn.disabled = false;
+        batchDeleteBtn.innerHTML = 'Delete Selected (<span id="om-selected-count">' + ids.length + '</span>)';
+    });
+
     const rawModal = document.getElementById('raw-data-modal');
     const rawList = document.getElementById('raw-data-list');
-    document.getElementById('raw-data-close').addEventListener('click', () => rawModal.style.display = 'none');
-    rawModal.addEventListener('click', e => { if (e.target === rawModal) rawModal.style.display = 'none'; });
-    $('#data-table tbody').on('click', '.raw-data-trigger-btn', function(e) {
-        e.preventDefault(); rawList.innerHTML = '';
-        try {
-            const files = JSON.parse(this.getAttribute('data-files'));
-            files.forEach(f => {
-                let name = f.name; if (name.includes('/') || name.includes('\\')) name = name.split('/').pop().split('\\').pop();
-                const li = document.createElement('li'); li.style.cssText = 'padding: 12px 0; border-bottom: 1px solid #F3F4F6;';
-                li.innerHTML = `<a href="${f.url}" target="_blank" style="color:#2563EB;text-decoration:none;display:flex;align-items:center;gap:8px;font-weight:500;"><i class="fas fa-file-csv" style="color:#10B981;font-size:1.2rem;"></i><span style="word-break:break-all;">${name}</span></a>`;
-                rawList.appendChild(li);
-            });
-            rawModal.style.display = 'flex';
-        } catch (err) { console.error(err); }
-    });
-
-    // === Modals: Image Gallery ===
-    const gModal = document.getElementById('image-gallery-modal');
-    const gImg = document.getElementById('gallery-image');
-    const gCaption = document.getElementById('gallery-caption');
-    const gClose = document.getElementById('gallery-close');
-    const gPrev = document.getElementById('gallery-prev');
-    const gNext = document.getElementById('gallery-next');
-    const gCounter = document.getElementById('gallery-counter');
-    let gImages = [], gIdx = 0;
-
-    function updateGallery() {
-        gImg.src = gImages[gIdx].url; gCaption.innerText = gImages[gIdx].desc || '';
-        gCounter.innerText = `${gIdx + 1} / ${gImages.length}`;
-    }
-    document.querySelectorAll('.gallery-trigger-btn').forEach(btn => {
-        btn.addEventListener('click', function(e) {
-            e.preventDefault();
-            try { gImages = JSON.parse(this.getAttribute('data-images')); } catch(e) { gImages = []; }
-            if (gImages.length) { gIdx = 0; updateGallery(); gModal.style.display = 'flex'; }
+    document.getElementById('raw-data-close').addEventListener('click', function () { rawModal.style.display = 'none'; });
+    rawModal.addEventListener('click', function (event) { if (event.target === rawModal) rawModal.style.display = 'none'; });
+    document.querySelectorAll('.raw-data-trigger-btn').forEach(function (button) {
+        button.addEventListener('click', function (event) {
+            event.preventDefault();
+            rawList.innerHTML = '';
+            try {
+                const files = JSON.parse(this.getAttribute('data-files'));
+                files.forEach(function (file) {
+                    let name = file.name;
+                    if (name.includes('/') || name.includes('\\')) name = name.split('/').pop().split('\\').pop();
+                    const item = document.createElement('li');
+                    item.style.cssText = 'padding: 12px 0; border-bottom: 1px solid #F3F4F6;';
+                    item.innerHTML = '<a href="' + file.url + '" target="_blank" style="color:#2563EB;text-decoration:none;display:flex;align-items:center;gap:8px;font-weight:500;"><i class="fas fa-file-csv" style="color:#10B981;font-size:1.2rem;"></i><span style="word-break:break-all;">' + name + '</span></a>';
+                    rawList.appendChild(item);
+                });
+                rawModal.style.display = 'flex';
+            } catch (error) {
+                console.error(error);
+            }
         });
     });
-    gPrev.addEventListener('click', e => { e.stopPropagation(); if (gImages.length > 1) { gIdx = gIdx > 0 ? gIdx - 1 : gImages.length - 1; updateGallery(); }});
-    gNext.addEventListener('click', e => { e.stopPropagation(); if (gImages.length > 1) { gIdx = gIdx < gImages.length - 1 ? gIdx + 1 : 0; updateGallery(); }});
-    gClose.addEventListener('click', () => gModal.style.display = 'none');
-    gModal.addEventListener('click', e => { if (e.target === gModal) gModal.style.display = 'none'; });
-    document.addEventListener('keydown', e => {
-        if (gModal.style.display === 'flex') {
-            if (e.key === 'Escape') gModal.style.display = 'none';
-            if (e.key === 'ArrowLeft') gPrev.click();
-            if (e.key === 'ArrowRight') gNext.click();
-        }
+
+    const galleryModal = document.getElementById('image-gallery-modal');
+    const galleryImage = document.getElementById('gallery-image');
+    const galleryCaption = document.getElementById('gallery-caption');
+    const galleryCounter = document.getElementById('gallery-counter');
+    let galleryImages = [];
+    let galleryIndex = 0;
+
+    function renderGallery() {
+        galleryImage.src = galleryImages[galleryIndex].url;
+        galleryCaption.innerText = galleryImages[galleryIndex].desc || '';
+        galleryCounter.innerText = (galleryIndex + 1) + ' / ' + galleryImages.length;
+    }
+
+    document.querySelectorAll('.gallery-trigger-btn').forEach(function (button) {
+        button.addEventListener('click', function (event) {
+            event.preventDefault();
+            try {
+                galleryImages = JSON.parse(this.getAttribute('data-images'));
+            } catch (error) {
+                galleryImages = [];
+            }
+            if (!galleryImages.length) return;
+            galleryIndex = 0;
+            renderGallery();
+            galleryModal.style.display = 'flex';
+        });
     });
 
-    // ============================================
-    // === Spreadsheet-Style Batch Import Logic ===
-    // ============================================
-    const batchModal = document.getElementById('batch-import-modal');
-    const batchTbody = document.getElementById('batch-tbody');
-    const batchTable = document.getElementById('batch-table');
-    const batchThead = batchTable.querySelector('thead tr');
+    document.getElementById('gallery-prev').addEventListener('click', function (event) {
+        event.stopPropagation();
+        if (galleryImages.length < 2) return;
+        galleryIndex = galleryIndex > 0 ? galleryIndex - 1 : galleryImages.length - 1;
+        renderGallery();
+    });
+    document.getElementById('gallery-next').addEventListener('click', function (event) {
+        event.stopPropagation();
+        if (galleryImages.length < 2) return;
+        galleryIndex = galleryIndex < galleryImages.length - 1 ? galleryIndex + 1 : 0;
+        renderGallery();
+    });
+    document.getElementById('gallery-close').addEventListener('click', function () { galleryModal.style.display = 'none'; });
+    galleryModal.addEventListener('click', function (event) { if (event.target === galleryModal) galleryModal.style.display = 'none'; });
 
-    let colCount = batchThead.children.length - 1; // minus the "+" button column
+    const batchModal = document.getElementById('batch-import-modal');
+    const batchTable = document.getElementById('batch-table');
+    const batchHeadRow = batchTable.querySelector('thead tr');
+    const batchTbody = document.getElementById('batch-tbody');
 
     function getHeaders() {
-        const ths = batchThead.querySelectorAll('th');
-        const headers = [];
-        for (let i = 1; i < ths.length - 1; i++) headers.push(ths[i].textContent.trim().replace(' *', ''));
-        return headers;
+        return Array.from(batchHeadRow.querySelectorAll('th')).slice(1, -1).map(function (header) {
+            return header.textContent.trim().replace(' *', '');
+        });
     }
 
     function addBatchRows(count) {
         const headers = getHeaders();
-        const existingRows = batchTbody.children.length;
-        for (let r = 0; r < count; r++) {
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td class="row-num">${existingRows + r + 1}</td>`;
-            headers.forEach((h, ci) => {
-                tr.innerHTML += `<td><input type="text" data-col="${ci}" placeholder="${h}"></td>`;
+        const startIndex = batchTbody.children.length;
+        for (let rowIndex = 0; rowIndex < count; rowIndex++) {
+            const row = document.createElement('tr');
+            row.innerHTML = '<td class="row-num">' + (startIndex + rowIndex + 1) + '</td>';
+            headers.forEach(function (header, columnIndex) {
+                row.innerHTML += '<td><input type="text" data-col="' + columnIndex + '" placeholder="' + header + '"></td>';
             });
-            tr.innerHTML += '<td></td>';
-            batchTbody.appendChild(tr);
+            row.innerHTML += '<td></td>';
+            batchTbody.appendChild(row);
         }
     }
 
     function addBatchColumn() {
-        const newColName = prompt('Enter column name:');
-        if (!newColName) return;
-        // Add header
-        const plusTh = batchThead.lastElementChild;
-        const newTh = document.createElement('th');
-        newTh.textContent = newColName;
-        batchThead.insertBefore(newTh, plusTh);
-        // Add cells to existing rows
-        const rows = batchTbody.querySelectorAll('tr');
-        const newIdx = getHeaders().length - 1;
-        rows.forEach(tr => {
-            const lastTd = tr.lastElementChild;
-            const newTd = document.createElement('td');
-            newTd.innerHTML = `<input type="text" data-col="${newIdx}" placeholder="${newColName}">`;
-            tr.insertBefore(newTd, lastTd);
+        const name = prompt('Enter column name:');
+        if (!name) return;
+        const controlHeader = batchHeadRow.lastElementChild;
+        const newHeader = document.createElement('th');
+        newHeader.textContent = name;
+        batchHeadRow.insertBefore(newHeader, controlHeader);
+        const newIndex = getHeaders().length - 1;
+        batchTbody.querySelectorAll('tr').forEach(function (row) {
+            const cell = document.createElement('td');
+            cell.innerHTML = '<input type="text" data-col="' + newIndex + '" placeholder="' + name + '">';
+            row.insertBefore(cell, row.lastElementChild);
         });
     }
 
     function resetBatchTable() {
-        // Reset headers to defaults
-        batchThead.innerHTML = `
-            <th style="width: 36px; text-align: center;">#</th>
-            <th>name *</th>
-            <th>material_type</th>
-            <th>cost_per_kg</th>
-            <th>custom_attr_1</th>
-            <th>custom_attr_2</th>
-            <th style="width: 36px; text-align: center;"><button type="button" id="batch-add-col" title="Add Column" style="background:none;border:none;color:#3B82F6;cursor:pointer;font-size:1rem;font-weight:700;">+</button></th>
-        `;
+        let headerHtml = '<th style="width: 36px; text-align: center;">#</th>';
+        defaultBatchColumns.forEach(function (column) {
+            headerHtml += '<th>' + (column === 'name' ? 'name *' : column) + '</th>';
+        });
+        headerHtml += '<th style="width: 36px; text-align: center;"><button type="button" id="batch-add-col" title="Add Column" style="background: none; border: none; color: #3B82F6; cursor: pointer; font-size: 1rem; font-weight: 700;">+</button></th>';
+        batchHeadRow.innerHTML = headerHtml;
         batchTbody.innerHTML = '';
         addBatchRows(5);
         document.getElementById('batch-add-col').addEventListener('click', addBatchColumn);
     }
 
-    // Handle paste from Excel
-    batchTbody.addEventListener('paste', function(e) {
-        const clipText = (e.clipboardData || window.clipboardData).getData('text');
-        if (!clipText || !clipText.includes('\t')) return; // not tabular data
-        e.preventDefault();
+    batchTbody.addEventListener('paste', function (event) {
+        const clipboardText = (event.clipboardData || window.clipboardData).getData('text');
+        if (!clipboardText || !clipboardText.includes('\t')) return;
+        event.preventDefault();
 
-        const pastedRows = clipText.split('\n').map(r => r.split('\t').map(c => c.trim())).filter(r => r.some(c => c));
-        if (!pastedRows.length) return;
+        const rows = clipboardText.split('\n').map(function (row) {
+            return row.split('\t').map(function (cell) { return cell.trim(); });
+        }).filter(function (row) { return row.some(Boolean); });
+        if (!rows.length) return;
 
-        // Detect if first row looks like headers
-        const firstRow = pastedRows[0];
         const knownHeaders = ['name', 'material_type', 'type', 'cost_per_kg', 'cost'];
-        const isHeader = firstRow.some(cell => knownHeaders.includes(cell.toLowerCase().replace(' ', '_')));
+        const headerRow = rows[0];
+        const usesHeader = headerRow.some(function (cell) {
+            return knownHeaders.includes(cell.toLowerCase().replace(' ', '_'));
+        });
 
-        let dataStartIdx = 0;
-        if (isHeader) {
-            // Rebuild table headers from pasted data
-            const plusTh = batchThead.lastElementChild;
-            // Remove all except # and +
-            while (batchThead.children.length > 2) { batchThead.removeChild(batchThead.children[1]); }
-            firstRow.forEach(h => {
+        let dataStartIndex = 0;
+        if (usesHeader) {
+            const controlHeader = batchHeadRow.lastElementChild;
+            while (batchHeadRow.children.length > 2) {
+                batchHeadRow.removeChild(batchHeadRow.children[1]);
+            }
+            headerRow.forEach(function (header) {
                 const th = document.createElement('th');
-                th.textContent = h;
-                if (h.toLowerCase() === 'name') th.textContent = 'name *';
-                batchThead.insertBefore(th, plusTh);
+                th.textContent = header.toLowerCase() === 'name' ? 'name *' : header;
+                batchHeadRow.insertBefore(th, controlHeader);
             });
-            dataStartIdx = 1;
+            dataStartIndex = 1;
         }
 
-        // Clear and fill body
         batchTbody.innerHTML = '';
         const headers = getHeaders();
-        for (let i = dataStartIdx; i < pastedRows.length; i++) {
-            const row = pastedRows[i];
-            const tr = document.createElement('tr');
-            tr.innerHTML = `<td class="row-num">${i - dataStartIdx + 1}</td>`;
-            headers.forEach((h, ci) => {
-                const val = ci < row.length ? row[ci] : '';
-                tr.innerHTML += `<td><input type="text" data-col="${ci}" value="${val.replace(/"/g, '&quot;')}" placeholder="${h}"></td>`;
+        for (let index = dataStartIndex; index < rows.length; index++) {
+            const row = document.createElement('tr');
+            row.innerHTML = '<td class="row-num">' + (index - dataStartIndex + 1) + '</td>';
+            headers.forEach(function (header, columnIndex) {
+                const value = columnIndex < rows[index].length ? rows[index][columnIndex].replace(/"/g, '&quot;') : '';
+                row.innerHTML += '<td><input type="text" data-col="' + columnIndex + '" value="' + value + '" placeholder="' + header + '"></td>';
             });
-            tr.innerHTML += '<td></td>';
-            batchTbody.appendChild(tr);
+            row.innerHTML += '<td></td>';
+            batchTbody.appendChild(row);
         }
-        // Add some extra empty rows
         addBatchRows(3);
     });
 
-    // Open/close
-    document.getElementById('om-batch-import-btn').addEventListener('click', () => { resetBatchTable(); batchModal.style.display = 'flex'; });
-    document.getElementById('batch-import-close').addEventListener('click', () => batchModal.style.display = 'none');
-    document.getElementById('batch-import-cancel').addEventListener('click', () => batchModal.style.display = 'none');
-    batchModal.addEventListener('click', e => { if (e.target === batchModal) batchModal.style.display = 'none'; });
-    document.getElementById('batch-add-row').addEventListener('click', () => addBatchRows(5));
+    document.getElementById('om-batch-import-btn').addEventListener('click', function () {
+        resetBatchTable();
+        batchModal.style.display = 'flex';
+    });
+    document.getElementById('batch-import-close').addEventListener('click', function () { batchModal.style.display = 'none'; });
+    document.getElementById('batch-import-cancel').addEventListener('click', function () { batchModal.style.display = 'none'; });
+    batchModal.addEventListener('click', function (event) { if (event.target === batchModal) batchModal.style.display = 'none'; });
+    document.getElementById('batch-add-row').addEventListener('click', function () { addBatchRows(5); });
     document.getElementById('batch-add-col').addEventListener('click', addBatchColumn);
 
-    // Submit
-    document.getElementById('batch-import-submit').addEventListener('click', async function() {
+    document.getElementById('batch-import-submit').addEventListener('click', async function () {
         const headers = getHeaders();
-        const nameIdx = headers.findIndex(h => h.toLowerCase().replace(' ', '') === 'name');
-        if (nameIdx === -1) { alert('A "name" column is required.'); return; }
-        const typeIdx = headers.findIndex(h => ['material_type', 'type'].includes(h.toLowerCase().replace(' ', '_')));
+        const nameIndex = headers.findIndex(function (header) { return header.toLowerCase().replace(' ', '') === 'name'; });
+        const typeIndex = headers.findIndex(function (header) {
+            return ['material_type', 'type'].includes(header.toLowerCase().replace(' ', '_'));
+        });
+        if (nameIndex === -1) {
+            alert('A "name" column is required.');
+            return;
+        }
 
         const materials = [];
-        batchTbody.querySelectorAll('tr').forEach(tr => {
-            const inputs = tr.querySelectorAll('input[type="text"]');
-            const itemName = inputs[nameIdx] ? inputs[nameIdx].value.trim() : '';
-            if (!itemName) return;
+        batchTbody.querySelectorAll('tr').forEach(function (row) {
+            const inputs = row.querySelectorAll('input[type="text"]');
+            const name = inputs[nameIndex] ? inputs[nameIndex].value.trim() : '';
+            if (!name) return;
 
-            let itemType = 'Uncategorized';
-            if (typeIdx !== -1 && inputs[typeIdx]) itemType = inputs[typeIdx].value.trim() || 'Uncategorized';
+            let materialType = 'Uncategorized';
+            if (typeIndex !== -1 && inputs[typeIndex]) {
+                materialType = inputs[typeIndex].value.trim() || 'Uncategorized';
+            }
 
-            const custom_attrs = {};
-            headers.forEach((h, ci) => {
-                if (ci !== nameIdx && ci !== typeIdx && inputs[ci]) {
-                    const val = inputs[ci].value.trim();
-                    if (val) custom_attrs[h] = val;
-                }
+            const customAttributes = {};
+            headers.forEach(function (header, columnIndex) {
+                if (columnIndex === nameIndex || columnIndex === typeIndex || !inputs[columnIndex]) return;
+                const value = inputs[columnIndex].value.trim();
+                if (value) customAttributes[header] = value;
             });
-            materials.push({ name: itemName, material_type: itemType, custom_attributes: custom_attrs });
+
+            materials.push({
+                name: name,
+                material_type: materialType,
+                custom_attributes: customAttributes
+            });
         });
 
-        if (!materials.length) { alert('No valid rows to import.'); return; }
-        if (!confirm(`Import ${materials.length} records?`)) return;
+        if (!materials.length) {
+            alert('No valid rows to import.');
+            return;
+        }
+        if (!confirm('Import ' + materials.length + ' records?')) return;
 
-        this.innerText = 'Importing...'; this.disabled = true;
+        this.disabled = true;
+        this.innerText = 'Importing...';
         try {
-            const resp = await fetch("{% url 'om:batch_import' %}", { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' }, body: JSON.stringify({ materials }) });
-            const res = await resp.json();
-            if (resp.ok && res.status === 'success') { alert(`Imported ${res.created_count} records.`); window.location.reload(); }
-            else { alert(`Failed: ${res.message}`); this.innerText = 'Import Data'; this.disabled = false; }
-        } catch(e) { alert('Error during import.'); this.innerText = 'Import Data'; this.disabled = false; }
+            const response = await fetch("{% url 'om:batch_import' %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token }}'
+                },
+                body: JSON.stringify({ materials: materials })
+            });
+            const result = await response.json();
+            if (response.ok && result.status === 'success') {
+                window.location.reload();
+                return;
+            }
+            alert(result.message || 'Import failed.');
+        } catch (error) {
+            alert('Error during import.');
+        }
+        this.disabled = false;
+        this.innerText = 'Import Data';
     });
 });
 </script>

@@ -162,3 +162,14 @@ def material_edit(request, pk):
         'existing_images_html': existing_images_html,
         'existing_raw_html': existing_raw_html
     })
+
+
+def material_delete(request, pk):
+    if request.method != 'POST':
+        messages.error(request, 'Delete must be requested with POST.')
+        return redirect('materials:list')
+
+    material = get_object_or_404(Material, pk=pk)
+    material.delete()
+    messages.success(request, 'Material deleted successfully.')
+    return redirect('materials:list')

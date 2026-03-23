@@ -281,3 +281,14 @@ def mm_batch_delete(request):
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=405)
+
+
+def mm_delete(request, pk):
+    if request.method != 'POST':
+        messages.error(request, 'Delete must be requested with POST.')
+        return redirect('mm:list')
+
+    mm = get_object_or_404(MetalMaterial, pk=pk)
+    mm.delete()
+    messages.success(request, 'Metal material deleted successfully.')
+    return redirect('mm:list')
