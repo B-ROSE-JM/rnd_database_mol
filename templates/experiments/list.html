@@ -51,12 +51,12 @@
                     <th style="padding: 12px 16px; font-weight: 500;" data-filter="text">Test Type</th>
                     {% for key in condition_keys %}
                     <th style="padding: 12px 16px; font-weight: 500;" data-filter="num">
-                        <span style="color:#10B981;">[Cond]</span> {{ key|title }}
+                        {{ key|title }}
                     </th>
                     {% endfor %}
                     {% for key in result_keys %}
                     <th style="padding: 12px 16px; font-weight: 500;" data-filter="num">
-                        <span style="color:#8B5CF6;">[Metric]</span> {{ key|title }}
+                        {{ key|title }}
                     </th>
                     {% endfor %}
                     <th style="padding: 12px 16px; font-weight: 500;" data-filter="none">Image Data</th>

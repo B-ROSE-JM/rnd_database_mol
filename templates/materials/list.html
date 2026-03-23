@@ -23,8 +23,7 @@
                 <th style="padding: 12px 24px; font-weight: 500;">Added On</th>
                 <!-- Dynamic Columns -->
                 {% for key in custom_keys %}
-                <th style="padding: 12px 24px; font-weight: 500;"><span
-                        style="color:var(--primary-color);">[Custom]</span> {{ key|title }}</th>
+                <th style="padding: 12px 24px; font-weight: 500;">{{ key|title }}</th>
                 {% endfor %}
                 <th style="padding: 12px 24px; font-weight: 500;">Images</th>
                 <th style="padding: 12px 24px; font-weight: 500;">Raw Data</th>
