@@ -10,22 +10,26 @@ def validate_file_size(file):
         raise ValidationError(f"파일 크기는 50MB를 초과할 수 없습니다. (현재: {file.size / (1024 * 1024):.2f}MB)")
 
 def get_mm_raw_data_path(instance, filename):
-    mat_id = instance.material.id if instance.material else 'new'
+    mat = getattr(instance, 'mm', None)
+    mat_id = mat.id if mat else 'new'
     date_str = timezone.now().strftime('%Y-%m-%d')
     return f'mm/raw_data/{mat_id}_{date_str}/mat_{mat_id}_{filename}'
 
 def get_mm_image_path(instance, filename):
-    mat_id = instance.material.id if instance.material else 'new'
+    mat = getattr(instance, 'mm', None)
+    mat_id = mat.id if mat else 'new'
     date_str = timezone.now().strftime('%Y-%m-%d')
     return f'mm/images/{mat_id}_{date_str}/mat_{mat_id}_{filename}'
 
 def get_om_raw_data_path(instance, filename):
-    mat_id = instance.material.id if instance.material else 'new'
+    mat = getattr(instance, 'om', None)
+    mat_id = mat.id if mat else 'new'
     date_str = timezone.now().strftime('%Y-%m-%d')
     return f'om/raw_data/{mat_id}_{date_str}/mat_{mat_id}_{filename}'
 
 def get_om_image_path(instance, filename):
-    mat_id = instance.material.id if instance.material else 'new'
+    mat = getattr(instance, 'om', None)
+    mat_id = mat.id if mat else 'new'
     date_str = timezone.now().strftime('%Y-%m-%d')
     return f'om/images/{mat_id}_{date_str}/mat_{mat_id}_{filename}'
 

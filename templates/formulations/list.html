@@ -31,6 +31,8 @@
 
 <div class="card" style="padding: 0; overflow: hidden;">
     <div class="card-toolbar">
+        <input type="text" id="formulations-global-search" placeholder="Search all columns..."
+            style="padding: 8px 12px; min-width: 260px; border: 1px solid var(--border-color); border-radius: 6px;">
         <button type="button" id="filter-toggle-btn" class="btn-secondary">
             <i class="fas fa-filter" style="margin-right: 8px;"></i> Filter
         </button>
@@ -99,7 +101,8 @@
 document.addEventListener('DOMContentLoaded', function () {
     window.RndTable.initFilterTable({
         tableId: 'data-table',
-        toggleButtonId: 'filter-toggle-btn'
+        toggleButtonId: 'filter-toggle-btn',
+        globalSearchId: 'formulations-global-search'
     });
 });
 </script>

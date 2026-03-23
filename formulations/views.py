@@ -1,5 +1,6 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
+from django.utils import timezone
 from .models import Formulation, FormulationIngredient
 from materials.models import Material
 
@@ -7,7 +8,7 @@ from materials.models import Material
 def _normalize_short_date(raw_value):
     value = (raw_value or '').strip()
     if not value:
-        return ''
+        return timezone.now().strftime('%y-%m-%d')
 
     digits = ''.join(ch for ch in value if ch.isdigit())
     if len(digits) != 6:

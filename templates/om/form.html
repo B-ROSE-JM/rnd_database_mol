@@ -114,12 +114,11 @@
             </div>
             {% endif %}
 
-            <div
+            <div id="image-drop-zone"
                 style="margin-bottom: 12px; padding: 24px; border: 2px dashed var(--border-color); border-radius: 8px; text-align: center; background-color: #F8FAFC;">
                 <label style="display: block; cursor: pointer;">
                     <span
-                        style="display: block; margin-bottom: 8px; font-weight: 500; color: var(--primary-color);">Click
-                        to upload Organic Material Imagery (Multiple allowed)</span>
+                        style="display: block; margin-bottom: 8px; font-weight: 500; color: var(--primary-color);">Click or drag files here to upload Organic Material Imagery (Multiple allowed)</span>
                     <input type="file" name="image_files" id="image_files_input" multiple
                         style="width: 100%; max-width: 300px; margin: 0 auto; display: block;" accept="image/*">
                 </label>
@@ -141,12 +140,11 @@
             </div>
             {% endif %}
 
-            <div
+            <div id="raw-drop-zone"
                 style="margin-bottom: 12px; padding: 24px; border: 2px dashed var(--border-color); border-radius: 8px; text-align: center; background-color: #F9FAFB;">
                 <label style="display: block; cursor: pointer;">
                     <span
-                        style="display: block; margin-bottom: 8px; font-weight: 500; color: var(--primary-color);">Click
-                        to upload Raw Data / Docs (Multiple allowed)</span>
+                        style="display: block; margin-bottom: 8px; font-weight: 500; color: var(--primary-color);">Click or drag files here to upload Raw Data / Docs (Multiple allowed)</span>
                     <input type="file" name="raw_data_files" id="raw_data_files_input" multiple
                         style="width: 100%; max-width: 300px; margin: 0 auto; display: block;"
                         accept=".csv,.txt,.xlsx,.xls,.pdf,.doc,.docx,.ppt,.pptx">
@@ -227,44 +225,22 @@
             });
         });
 
-        // --- Dynamic Raw Data Descriptions ---
-        const rawDataInput = document.getElementById('raw_data_files_input');
-        const rawDataDescContainer = document.getElementById('raw-data-desc-container');
-
-        rawDataInput.addEventListener('change', function () {
-            rawDataDescContainer.innerHTML = ''; // Clear previous inputs
-
-            if (this.files && this.files.length > 0) {
-                Array.from(this.files).forEach(file => {
-                    const inputDiv = document.createElement('div');
-                    inputDiv.innerHTML = `
-                        <input type="text" name="raw_data_descs[]" 
-                            placeholder="Description for: ${file.name} (Optional)"
-                            style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 6px; background-color: white;">
-                    `;
-                    rawDataDescContainer.appendChild(inputDiv);
-                });
-            }
+        window.RndUpload.bindDropZone({
+            zoneId: 'raw-drop-zone',
+            inputId: 'raw_data_files_input',
+            descContainerId: 'raw-data-desc-container',
+            descInputName: 'raw_data_descs[]',
+            placeholderPrefix: 'Description for',
+            backgroundColor: '#F9FAFB'
         });
 
-        // --- Dynamic Image Captions ---
-        const imageInput = document.getElementById('image_files_input');
-        const imageDescContainer = document.getElementById('image-desc-container');
-
-        imageInput.addEventListener('change', function () {
-            imageDescContainer.innerHTML = ''; // Clear previous inputs
-
-            if (this.files && this.files.length > 0) {
-                Array.from(this.files).forEach(file => {
-                    const inputDiv = document.createElement('div');
-                    inputDiv.innerHTML = `
-                        <input type="text" name="image_descs[]" 
-                            placeholder="Caption for: ${file.name} (Optional)"
-                            style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 6px; background-color: white;">
-                    `;
-                    imageDescContainer.appendChild(inputDiv);
-                });
-            }
+        window.RndUpload.bindDropZone({
+            zoneId: 'image-drop-zone',
+            inputId: 'image_files_input',
+            descContainerId: 'image-desc-container',
+            descInputName: 'image_descs[]',
+            placeholderPrefix: 'Caption for',
+            backgroundColor: '#F8FAFC'
         });
     });
 </script>

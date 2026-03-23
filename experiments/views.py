@@ -1,6 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.db.models import Q
+from django.utils import timezone
 from .models import Experiment, ExperimentImage, ExperimentRawData
 from formulations.models import Formulation
 import csv
@@ -9,7 +10,7 @@ import csv
 def _normalize_short_date(raw_value):
     value = (raw_value or '').strip()
     if not value:
-        return ''
+        return timezone.now().strftime('%y-%m-%d')
 
     digits = ''.join(ch for ch in value if ch.isdigit())
     if len(digits) != 6:

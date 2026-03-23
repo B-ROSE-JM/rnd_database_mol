@@ -298,6 +298,7 @@
                 const textRow = table.querySelector(options.textRowSelector || '.filter-row-text');
                 const rangeRow = table.querySelector(options.rangeRowSelector || '.filter-row-range');
                 const toggleBtn = document.getElementById(options.toggleButtonId);
+                const globalSearchInput = options.globalSearchId ? document.getElementById(options.globalSearchId) : null;
                 const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
                 const headerCells = headerRow ? Array.from(headerRow.cells) : [];
 
@@ -328,15 +329,25 @@
                         }
 
                         let visible = true;
+                        const globalQuery = globalSearchInput ? globalSearchInput.value.trim().toLowerCase() : '';
 
-                        for (const input of textInputs) {
-                            const col = parseInt(input.dataset.col, 10);
-                            const query = input.value.trim().toLowerCase();
-                            if (!query) continue;
-                            const cellText = (row.cells[col] ? row.cells[col].textContent : '').toLowerCase();
-                            if (!cellText.includes(query)) {
+                        if (globalQuery) {
+                            const rowText = row.textContent.toLowerCase();
+                            if (!rowText.includes(globalQuery)) {
                                 visible = false;
-                                break;
+                            }
+                        }
+
+                        if (visible) {
+                            for (const input of textInputs) {
+                                const col = parseInt(input.dataset.col, 10);
+                                const query = input.value.trim().toLowerCase();
+                                if (!query) continue;
+                                const cellText = (row.cells[col] ? row.cells[col].textContent : '').toLowerCase();
+                                if (!cellText.includes(query)) {
+                                    visible = false;
+                                    break;
+                                }
                             }
                         }
 
@@ -378,6 +389,9 @@
                         applyFilters();
                     }
                 });
+                if (globalSearchInput) {
+                    globalSearchInput.addEventListener('input', applyFilters);
+                }
                 table.addEventListener('change', function (event) {
                     if (event.target.matches('.cf-min, .cf-max')) {
                         applyFilters();
@@ -450,6 +464,53 @@
                     },
                     refresh: notify
                 };
+            }
+        };
+
+        window.RndUpload = {
+            bindDropZone: function (options) {
+                const zone = document.getElementById(options.zoneId);
+                const input = document.getElementById(options.inputId);
+                const container = document.getElementById(options.descContainerId);
+                if (!zone || !input || !container) return;
+
+                const renderDescriptions = function (files) {
+                    container.innerHTML = '';
+                    Array.from(files || []).forEach(function (file) {
+                        const wrapper = document.createElement('div');
+                        wrapper.innerHTML = '<input type="text" name="' + options.descInputName + '" placeholder="' + options.placeholderPrefix + ': ' + file.name + ' (Optional)" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 6px; background-color: white;">';
+                        container.appendChild(wrapper);
+                    });
+                };
+
+                ['dragenter', 'dragover'].forEach(function (eventName) {
+                    zone.addEventListener(eventName, function (event) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        zone.style.borderColor = '#4F46E5';
+                        zone.style.backgroundColor = '#EEF2FF';
+                    });
+                });
+
+                ['dragleave', 'drop'].forEach(function (eventName) {
+                    zone.addEventListener(eventName, function (event) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        zone.style.borderColor = 'var(--border-color)';
+                        zone.style.backgroundColor = options.backgroundColor || '#F8FAFC';
+                    });
+                });
+
+                zone.addEventListener('drop', function (event) {
+                    if (!event.dataTransfer || !event.dataTransfer.files) return;
+                    input.files = event.dataTransfer.files;
+                    renderDescriptions(input.files);
+                    input.dispatchEvent(new Event('change'));
+                });
+
+                input.addEventListener('change', function () {
+                    renderDescriptions(input.files);
+                });
             }
         };
     </script>

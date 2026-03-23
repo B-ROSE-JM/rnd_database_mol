@@ -135,11 +135,8 @@
                     // Skip the "empty state" row if it exists
                     if (row.cells.length === 1 && row.cells[0].colSpan > 1) return;
 
-                    // Search within the first column (Name) and second column (Type)
-                    const nameCell = row.cells[0]?.textContent.toLowerCase() || '';
-                    const typeCell = row.cells[1]?.textContent.toLowerCase() || '';
-
-                    if (nameCell.includes(query) || typeCell.includes(query)) {
+                    const rowText = row.textContent.toLowerCase();
+                    if (rowText.includes(query)) {
                         row.style.display = '';
                     } else {
                         row.style.display = 'none';
