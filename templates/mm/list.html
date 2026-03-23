@@ -208,7 +208,22 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const defaultBatchColumns = Array.from(new Set([
+    function normalizeColumnName(value) {
+        return (value || '').trim().toLowerCase().replace(/\s+/g, '_');
+    }
+
+    function uniqueNormalizedColumns(values) {
+        const normalized = [];
+        values.forEach(function (value) {
+            const normalizedValue = normalizeColumnName(value);
+            if (normalizedValue && !normalized.includes(normalizedValue)) {
+                normalized.push(normalizedValue);
+            }
+        });
+        return normalized;
+    }
+
+    const defaultBatchColumns = uniqueNormalizedColumns([
         'name',
         'material_type',
         'cost_per_kg'
@@ -220,7 +235,7 @@ document.addEventListener('DOMContentLoaded', function () {
             {% if slot_config.slot_5_name %}, '{{ slot_config.slot_5_name|escapejs }}'{% endif %}
         {% endif %}
         {% for key in custom_keys %}, '{{ key|escapejs }}'{% endfor %}
-    ]));
+    ]);
 
     window.RndTable.initFilterTable({
         tableId: 'data-table',
@@ -351,8 +366,12 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
     function addColumn() {
-        const name = prompt('Column name:');
+        const name = normalizeColumnName(prompt('Column name:'));
         if (!name) return;
+        if (getHeaders().includes(name)) {
+            alert('This column already exists.');
+            return;
+        }
         const addControl = batchHeadRow.lastElementChild;
         const th = document.createElement('th');
         th.textContent = name;
@@ -382,14 +401,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const rows = text.split('\n').map(function (row) { return row.split('\t').map(function (cell) { return cell.trim(); }); }).filter(function (row) { return row.some(Boolean); });
         if (!rows.length) return;
         const knownHeaders = ['name', 'material_type', 'type', 'cost_per_kg', 'cost'];
-        const hasHeader = rows[0].some(function (cell) { return knownHeaders.includes(cell.toLowerCase().replace(' ', '_')); });
+        const hasHeader = rows[0].some(function (cell) { return knownHeaders.includes(normalizeColumnName(cell)); });
         let dataStartIndex = 0;
         if (hasHeader) {
             const controlHeader = batchHeadRow.lastElementChild;
             while (batchHeadRow.children.length > 2) batchHeadRow.removeChild(batchHeadRow.children[1]);
-            rows[0].forEach(function (header) {
+            uniqueNormalizedColumns(rows[0]).forEach(function (header) {
                 const th = document.createElement('th');
-                th.textContent = header.toLowerCase() === 'name' ? 'name *' : header;
+                th.textContent = header === 'name' ? 'name *' : header;
                 batchHeadRow.insertBefore(th, controlHeader);
             });
             dataStartIndex = 1;
@@ -416,8 +435,8 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('batch-add-col').addEventListener('click', addColumn);
     document.getElementById('batch-import-submit').addEventListener('click', async function () {
         const headers = getHeaders();
-        const nameIndex = headers.findIndex(function (header) { return header.toLowerCase().replace(' ', '') === 'name'; });
-        const typeIndex = headers.findIndex(function (header) { return ['material_type', 'type'].includes(header.toLowerCase().replace(' ', '_')); });
+        const nameIndex = headers.findIndex(function (header) { return normalizeColumnName(header) === 'name'; });
+        const typeIndex = headers.findIndex(function (header) { return ['material_type', 'type'].includes(normalizeColumnName(header)); });
         if (nameIndex === -1) {
             alert('"name" column required.');
             return;
