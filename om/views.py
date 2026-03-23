@@ -89,6 +89,9 @@ def om_add(request):
         for i, r_file in enumerate(raw_files):
             desc = raw_data_descs[i].strip() if i < len(raw_data_descs) else ''
             OMRawData.objects.create(om=om, file=r_file, description=desc)
+
+        from formulations.views import _sync_material_catalog
+        _sync_material_catalog()
         
         messages.success(request, 'OrganicMaterial successfully created with custom attributes and files.')
         return redirect('om:list')
@@ -158,6 +161,9 @@ def om_edit(request, pk):
         for i, r_file in enumerate(raw_files):
             desc = raw_data_descs[i].strip() if i < len(raw_data_descs) else ''
             OMRawData.objects.create(om=om, file=r_file, description=desc)
+
+        from formulations.views import _sync_material_catalog
+        _sync_material_catalog()
         
         messages.success(request, 'OrganicMaterial successfully updated.')
         return redirect('om:list')
@@ -262,7 +268,10 @@ def om_batch_import(request):
                         num_attr_5=slot_values['num_attr_5']
                     )
                     created_count += 1
-                    
+
+            from formulations.views import _sync_material_catalog
+            _sync_material_catalog()
+            
             return JsonResponse({'status': 'success', 'created_count': created_count})
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
@@ -277,6 +286,8 @@ def om_batch_delete(request):
                 return JsonResponse({'status': 'error', 'message': 'No IDs provided.'}, status=400)
             
             deleted_count, _ = OrganicMaterial.objects.filter(id__in=mat_ids).delete()
+            from formulations.views import _sync_material_catalog
+            _sync_material_catalog()
             return JsonResponse({'status': 'success', 'deleted_count': deleted_count})
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
@@ -290,5 +301,7 @@ def om_delete(request, pk):
 
     om = get_object_or_404(OrganicMaterial, pk=pk)
     om.delete()
+    from formulations.views import _sync_material_catalog
+    _sync_material_catalog()
     messages.success(request, 'Organic material deleted successfully.')
     return redirect('om:list')

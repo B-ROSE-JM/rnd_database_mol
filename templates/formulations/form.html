@@ -198,6 +198,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function sortSelectOptions(selectElement) {
+        const currentValue = selectElement.value;
         const favorites = getFavorites();
         const options = Array.from(selectElement.options);
         const placeholder = options.find(option => !option.value);
@@ -211,6 +212,9 @@ document.addEventListener('DOMContentLoaded', function () {
         selectElement.innerHTML = '';
         if (placeholder) selectElement.appendChild(placeholder);
         materialOptions.forEach(option => selectElement.appendChild(option));
+        if (currentValue) {
+            selectElement.value = currentValue;
+        }
     }
 
     function enhanceMaterialGroup(fieldGroup) {

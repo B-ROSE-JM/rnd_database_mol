@@ -224,7 +224,7 @@
 
     <div
         style="display: flex; align-items: center; justify-content: center; width: 100%; max-width: 1200px; padding: 0 40px; position: relative;">
-        <button id="gallery-prev"
+        <button type="button" id="gallery-prev"
             style="background: none; border: none; color: white; font-size: 4rem; cursor: pointer; position: absolute; left: 20px; transition: color 0.2s;">
             &#10094;
         </button>
@@ -235,7 +235,7 @@
             style="position: absolute; bottom: -40px; color: white; text-align: center; width: 100%; font-size: 1.1rem;">
         </div>
 
-        <button id="gallery-next"
+        <button type="button" id="gallery-next"
             style="background: none; border: none; color: white; font-size: 4rem; cursor: pointer; position: absolute; right: 20px; transition: color 0.2s;">
             &#10095;
         </button>
@@ -300,6 +300,7 @@
 
         // Navigation
         prevBtn.addEventListener('click', (e) => {
+            e.preventDefault();
             e.stopPropagation();
             if (currentImages.length > 1) {
                 currentIndex = (currentIndex > 0) ? currentIndex - 1 : currentImages.length - 1;
@@ -308,6 +309,7 @@
         });
 
         nextBtn.addEventListener('click', (e) => {
+            e.preventDefault();
             e.stopPropagation();
             if (currentImages.length > 1) {
                 currentIndex = (currentIndex < currentImages.length - 1) ? currentIndex + 1 : 0;
@@ -324,9 +326,20 @@
         // Keyboard navigation
         document.addEventListener('keydown', (e) => {
             if (modal.style.display === 'flex') {
-                if (e.key === 'Escape') modal.style.display = 'none';
-                if (e.key === 'ArrowLeft') prevBtn.click();
-                if (e.key === 'ArrowRight') nextBtn.click();
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    modal.style.display = 'none';
+                }
+                if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    prevBtn.click();
+                }
+                if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    nextBtn.click();
+                }
             }
         });
         
@@ -353,7 +366,6 @@
             if (yChecked.length === 0) { alert("Please select at least one Y-axis metric."); return; }
             
             const yAxes = Array.from(yChecked).map(cb => cb.value);
-            const isCategorical = (xAxisVal === '__exp_name__');
             
             const colors = [
                 { bg: 'rgba(59, 130, 246, 0.7)', border: 'rgba(59, 130, 246, 1)' },
@@ -369,43 +381,77 @@
                 return undefined;
             }
             function getLabel(key) {
+                if (key === '__exp_name__') return 'Experiment Name';
                 if (key.startsWith('cond:')) return key.substring(5);
                 if (key.startsWith('res:')) return key.substring(4);
                 return key;
             }
+            function parseNumeric(value) {
+                const numeric = parseFloat(value);
+                return Number.isFinite(numeric) ? numeric : null;
+            }
+            function isCategoricalAxis(key) {
+                if (key === '__exp_name__') return true;
+                return rawChartData.some(exp => {
+                    const value = getVal(exp, key);
+                    if (value === undefined || value === null) return false;
+                    if (typeof value === 'number') return false;
+                    const normalized = String(value).trim();
+                    if (!normalized) return false;
+                    return parseNumeric(normalized) === null;
+                });
+            }
+
+            const isCategorical = isCategoricalAxis(xAxisVal);
             
             if (isCategorical) {
-                // Bar chart: experiment labels on X, grouped bars for each Y metric
-                const labels = rawChartData.map(exp => exp.label);
+                const labels = rawChartData.map(exp => {
+                    if (xAxisVal === '__exp_name__') return exp.label;
+                    const value = getVal(exp, xAxisVal);
+                    return value === undefined || value === null || String(value).trim() === '' ? exp.label : String(value);
+                });
                 const datasets = yAxes.map((yKey, yi) => {
                     const data = rawChartData.map(exp => {
-                        const v = getVal(exp, yKey);
-                        return v !== undefined && !isNaN(parseFloat(v)) ? parseFloat(v) : null;
+                        return parseNumeric(getVal(exp, yKey));
                     });
                     return {
                         label: getLabel(yKey),
                         data: data,
-                        backgroundColor: colors[yi % colors.length].bg,
                         borderColor: colors[yi % colors.length].border,
+                        backgroundColor: colors[yi % colors.length].bg,
                         borderWidth: 2,
-                        borderRadius: 4
+                        pointRadius: 5,
+                        pointHoverRadius: 7,
+                        pointBackgroundColor: colors[yi % colors.length].border,
+                        spanGaps: true,
+                        tension: 0.25,
+                        fill: false
                     };
                 });
+
+                if (datasets.every(ds => ds.data.every(point => point === null))) {
+                    alert("No valid numeric Y-axis data points found."); return;
+                }
 
                 const ctx = document.getElementById('comparisonChart').getContext('2d');
                 if (comparisonChart) comparisonChart.destroy();
                 comparisonChart = new Chart(ctx, {
-                    type: 'bar',
+                    type: 'line',
                     data: { labels, datasets },
                     options: {
                         responsive: true, maintainAspectRatio: false,
                         scales: {
-                            x: { title: { display: true, text: 'Experiment', font: { weight: 'bold', size: 13 } } },
+                            x: { title: { display: true, text: getLabel(xAxisVal), font: { weight: 'bold', size: 13 } } },
                             y: { title: { display: true, text: yAxes.length === 1 ? getLabel(yAxes[0]) : 'Value', font: { weight: 'bold', size: 13 } }, beginAtZero: true }
                         },
                         plugins: {
                             legend: { position: 'top' },
-                            tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}` } }
+                            tooltip: {
+                                callbacks: {
+                                    title: items => items.length ? String(items[0].label) : '',
+                                    label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}`
+                                }
+                            }
                         }
                     }
                 });
@@ -417,8 +463,10 @@
                     rawChartData.forEach(exp => {
                         const xv = getVal(exp, xKey);
                         const yv = getVal(exp, yKey);
-                        if (xv !== undefined && yv !== undefined && !isNaN(parseFloat(xv)) && !isNaN(parseFloat(yv))) {
-                            data.push({ x: parseFloat(xv), y: parseFloat(yv), label: exp.label });
+                        const numericX = parseNumeric(xv);
+                        const numericY = parseNumeric(yv);
+                        if (numericX !== null && numericY !== null) {
+                            data.push({ x: numericX, y: numericY, label: exp.label });
                         }
                     });
                     return {

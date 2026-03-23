@@ -20,7 +20,9 @@ def _normalize_short_date(raw_value):
 
 
 def _sync_material_catalog():
+    om_keys = set()
     for source in OrganicMaterial.objects.all():
+        om_keys.add((source.name, source.material_type))
         custom_attributes = dict(source.custom_attributes) if isinstance(source.custom_attributes, dict) else {}
         custom_attributes['_source_abbr'] = 'OM'
         Material.objects.update_or_create(
@@ -33,7 +35,9 @@ def _sync_material_catalog():
             },
         )
 
+    mm_keys = set()
     for source in MetalMaterial.objects.all():
+        mm_keys.add((source.name, source.material_type))
         custom_attributes = dict(source.custom_attributes) if isinstance(source.custom_attributes, dict) else {}
         custom_attributes['_source_abbr'] = 'MM'
         Material.objects.update_or_create(
@@ -46,6 +50,19 @@ def _sync_material_catalog():
             },
         )
 
+    stale_material_ids = []
+    for material in Material.objects.all():
+        custom_attributes = material.custom_attributes if isinstance(material.custom_attributes, dict) else {}
+        source_abbr = custom_attributes.get('_source_abbr')
+        material_key = (material.name, material.material_type)
+        if source_abbr == 'OM' and material_key not in om_keys:
+            stale_material_ids.append(material.id)
+        elif source_abbr == 'MM' and material_key not in mm_keys:
+            stale_material_ids.append(material.id)
+
+    if stale_material_ids:
+        Material.objects.filter(id__in=stale_material_ids).delete()
+
     materials = []
     for material in Material.objects.all():
         custom_attributes = material.custom_attributes if isinstance(material.custom_attributes, dict) else {}
@@ -54,6 +71,34 @@ def _sync_material_catalog():
             material.custom_attributes = custom_attributes
             material.save(update_fields=['custom_attributes'])
         materials.append(material)
+
+    return sorted(
+        materials,
+        key=lambda material: (
+            (material.custom_attributes or {}).get('_source_abbr', 'RM'),
+            material.material_type.lower(),
+            material.name.lower(),
+        ),
+    )
+
+
+def _get_material_catalog():
+    materials_qs = Material.objects.all()
+    if not materials_qs.exists() and (OrganicMaterial.objects.exists() or MetalMaterial.objects.exists()):
+        return _sync_material_catalog()
+
+    materials = []
+    materials_to_update = []
+    for material in materials_qs:
+        custom_attributes = material.custom_attributes if isinstance(material.custom_attributes, dict) else {}
+        if '_source_abbr' not in custom_attributes:
+            custom_attributes['_source_abbr'] = 'RM'
+            material.custom_attributes = custom_attributes
+            materials_to_update.append(material)
+        materials.append(material)
+
+    if materials_to_update:
+        Material.objects.bulk_update(materials_to_update, ['custom_attributes'])
 
     return sorted(
         materials,
@@ -137,7 +182,7 @@ def formulation_add(request):
         except ValueError as exc:
             messages.error(request, str(exc))
             manufacture_date = request.POST.get('manufacture_date', '')
-            materials = _sync_material_catalog()
+            materials = _get_material_catalog()
             all_cond_keys = set()
             for form in Formulation.objects.all():
                 if isinstance(form.conditions, dict):
@@ -197,7 +242,7 @@ def formulation_add(request):
         messages.success(request, 'Formulation successfully created.')
         return redirect('formulations:list')
         
-    materials = _sync_material_catalog()
+    materials = _get_material_catalog()
     
     # Get previously used condition keys for pre-population
     all_cond_keys = set()
@@ -228,7 +273,7 @@ def formulation_edit(request, pk):
             formulation.manufacture_date = _normalize_short_date(request.POST.get('manufacture_date'))
         except ValueError as exc:
             messages.error(request, str(exc))
-            materials = _sync_material_catalog()
+            materials = _get_material_catalog()
             ingredients_data = []
             for ing in formulation.ingredients.all():
                 ingredients_data.append({
@@ -294,7 +339,7 @@ def formulation_edit(request, pk):
         messages.success(request, 'Formulation successfully updated.')
         return redirect('formulations:list')
         
-    materials = _sync_material_catalog()
+    materials = _get_material_catalog()
     
     # Build ingredients data with pre-rendered option HTML
     # to avoid using == in template (VSCode formatter strips spaces)

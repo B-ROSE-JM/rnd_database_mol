@@ -165,10 +165,10 @@
 <div id="image-gallery-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background-color:rgba(0,0,0,0.85);z-index:9999;justify-content:center;align-items:center;flex-direction:column;">
     <div style="position:absolute;top:20px;right:30px;cursor:pointer;color:white;font-size:2rem;" id="gallery-close">&times;</div>
     <div style="display:flex;align-items:center;justify-content:center;width:100%;max-width:1200px;padding:0 40px;position:relative;">
-        <button id="gallery-prev" style="background:none;border:none;color:white;font-size:4rem;cursor:pointer;position:absolute;left:20px;">&#10094;</button>
+        <button type="button" id="gallery-prev" style="background:none;border:none;color:white;font-size:4rem;cursor:pointer;position:absolute;left:20px;">&#10094;</button>
         <img id="gallery-image" src="" style="max-height:80vh;max-width:100%;object-fit:contain;border-radius:4px;box-shadow:0 10px 25px rgba(0,0,0,0.5);">
         <div id="gallery-caption" style="position:absolute;bottom:-40px;color:white;text-align:center;width:100%;font-size:1.1rem;"></div>
-        <button id="gallery-next" style="background:none;border:none;color:white;font-size:4rem;cursor:pointer;position:absolute;right:20px;">&#10095;</button>
+        <button type="button" id="gallery-next" style="background:none;border:none;color:white;font-size:4rem;cursor:pointer;position:absolute;right:20px;">&#10095;</button>
     </div>
     <div id="gallery-counter" style="color:white;margin-top:50px;font-size:1.1rem;font-weight:500;"></div>
 </div>
@@ -333,12 +333,14 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
     document.getElementById('gallery-prev').addEventListener('click', function (event) {
+        event.preventDefault();
         event.stopPropagation();
         if (galleryImages.length < 2) return;
         galleryIndex = galleryIndex > 0 ? galleryIndex - 1 : galleryImages.length - 1;
         renderGallery();
     });
     document.getElementById('gallery-next').addEventListener('click', function (event) {
+        event.preventDefault();
         event.stopPropagation();
         if (galleryImages.length < 2) return;
         galleryIndex = galleryIndex < galleryImages.length - 1 ? galleryIndex + 1 : 0;
@@ -346,6 +348,23 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     document.getElementById('gallery-close').addEventListener('click', function () { galleryModal.style.display = 'none'; });
     galleryModal.addEventListener('click', function (event) { if (event.target === galleryModal) galleryModal.style.display = 'none'; });
+    document.addEventListener('keydown', function (event) {
+        if (galleryModal.style.display !== 'flex') return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            galleryModal.style.display = 'none';
+        }
+        if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            event.stopPropagation();
+            document.getElementById('gallery-prev').click();
+        }
+        if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            event.stopPropagation();
+            document.getElementById('gallery-next').click();
+        }
+    });
 
     const batchModal = document.getElementById('batch-import-modal');
     const batchHeadRow = document.getElementById('batch-table').querySelector('thead tr');

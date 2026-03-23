@@ -89,6 +89,9 @@ def mm_add(request):
         for i, r_file in enumerate(raw_files):
             desc = raw_data_descs[i].strip() if i < len(raw_data_descs) else ''
             MMRawData.objects.create(mm=mm, file=r_file, description=desc)
+
+        from formulations.views import _sync_material_catalog
+        _sync_material_catalog()
         
         messages.success(request, 'MetalMaterial successfully created with custom attributes and files.')
         return redirect('mm:list')
@@ -158,6 +161,9 @@ def mm_edit(request, pk):
         for i, r_file in enumerate(raw_files):
             desc = raw_data_descs[i].strip() if i < len(raw_data_descs) else ''
             MMRawData.objects.create(mm=mm, file=r_file, description=desc)
+
+        from formulations.views import _sync_material_catalog
+        _sync_material_catalog()
         
         messages.success(request, 'MetalMaterial successfully updated.')
         return redirect('mm:list')
@@ -262,7 +268,10 @@ def mm_batch_import(request):
                         num_attr_5=slot_values['num_attr_5']
                     )
                     created_count += 1
-                    
+
+            from formulations.views import _sync_material_catalog
+            _sync_material_catalog()
+            
             return JsonResponse({'status': 'success', 'created_count': created_count})
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
@@ -277,6 +286,8 @@ def mm_batch_delete(request):
                 return JsonResponse({'status': 'error', 'message': 'No IDs provided.'}, status=400)
             
             deleted_count, _ = MetalMaterial.objects.filter(id__in=mat_ids).delete()
+            from formulations.views import _sync_material_catalog
+            _sync_material_catalog()
             return JsonResponse({'status': 'success', 'deleted_count': deleted_count})
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
@@ -290,5 +301,7 @@ def mm_delete(request, pk):
 
     mm = get_object_or_404(MetalMaterial, pk=pk)
     mm.delete()
+    from formulations.views import _sync_material_catalog
+    _sync_material_catalog()
     messages.success(request, 'Metal material deleted successfully.')
     return redirect('mm:list')
