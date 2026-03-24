@@ -24,12 +24,8 @@
             </div>
             <div>
                 <label style="display: block; margin-bottom: 8px; font-weight: 500; font-size: 0.875rem;">Common Formulation</label>
-                <select name="formulation_id" id="batch_formulation_id" style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 6px; background: white;">
-                    <option value="">Select a formulation...</option>
-                    {% for form in formulations %}
-                    <option value="{{ form.id }}">{{ form.name }}</option>
-                    {% endfor %}
-                </select>
+                <input type="hidden" name="formulation_id" id="batch_formulation_id" value="{{ selected_formulation_id|default:'' }}">
+                <div id="batch-common-formulation-picker"></div>
             </div>
             <button type="button" id="load-previous-experiment-btn" class="btn-secondary" style="height: 40px;">Load Previous</button>
         </div>
@@ -56,10 +52,18 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const previousExperiment = {{ previous_experiment_json|default:'null'|safe }};
+    const formulationPickerData = {{ formulation_picker_json|default:'[]'|safe }};
     const container = document.getElementById('batch-blocks-container');
     const payloadInput = document.getElementById('batch_payload_input');
     const loadPreviousBtn = document.getElementById('load-previous-experiment-btn');
-    const commonFormulationSelect = document.getElementById('batch_formulation_id');
+    const commonFormulationInput = document.getElementById('batch_formulation_id');
+    const commonFormulationPicker = window.RndFormulationPicker.create({
+        root: document.getElementById('batch-common-formulation-picker'),
+        input: commonFormulationInput,
+        data: formulationPickerData,
+        favoritesKey: 'favorite_experiment_formulations',
+        recentKey: 'recent_experiment_formulations'
+    });
 
     function bindShortDateFormatter(inputId) {
         const input = document.getElementById(inputId);
@@ -108,12 +112,8 @@ document.addEventListener('DOMContentLoaded', function () {
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom:16px;">
                 <div>
                     <label style="display:block; margin-bottom:6px; font-size:0.875rem; font-weight:500;">Formulation Override</label>
-                    <select class="block-formulation-id" style="width:100%; padding:8px; border:1px solid var(--border-color); border-radius:4px; background:white;">
-                        <option value="">Use common formulation</option>
-                        {% for form in formulations %}
-                        <option value="{{ form.id }}">{{ form.name }}</option>
-                        {% endfor %}
-                    </select>
+                    <input type="hidden" class="block-formulation-id" value="">
+                    <div class="block-formulation-picker"></div>
                 </div>
                 <div>
                     <label style="display:block; margin-bottom:6px; font-size:0.875rem; font-weight:500;">Test Type</label>
@@ -140,8 +140,6 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
         `;
 
-        if (item && item.formulation_id) block.querySelector('.block-formulation-id').value = item.formulation_id;
-
         const conditionsWrap = block.querySelector('.conditions-wrap');
         const resultsWrap = block.querySelector('.results-wrap');
 
@@ -164,6 +162,17 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         container.appendChild(block);
+
+        const blockFormulationPicker = window.RndFormulationPicker.create({
+            root: block.querySelector('.block-formulation-picker'),
+            input: block.querySelector('.block-formulation-id'),
+            data: formulationPickerData,
+            favoritesKey: 'favorite_experiment_formulations',
+            recentKey: 'recent_experiment_formulations'
+        });
+        if (item && item.formulation_id) {
+            blockFormulationPicker.setValue(item.formulation_id, false);
+        }
     }
 
     function getBlockData(block) {
@@ -196,7 +205,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (loadPreviousBtn && previousExperiment) {
         loadPreviousBtn.addEventListener('click', function () {
-            if (previousExperiment.formulation_id) commonFormulationSelect.value = previousExperiment.formulation_id;
+            if (previousExperiment.formulation_id) commonFormulationPicker.setValue(previousExperiment.formulation_id, true);
             container.innerHTML = '';
             createBlock(previousExperiment);
         });

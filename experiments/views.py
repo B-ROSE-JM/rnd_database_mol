@@ -1,11 +1,15 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
-from django.db.models import Q
+from django.db.models import Q, Max
 from django.utils import timezone
+from django.http import HttpResponse
 from .models import Experiment, ExperimentImage, ExperimentRawData
 from formulations.models import Formulation
 import csv
 import json
+from io import BytesIO
+from zipfile import ZipFile, ZIP_DEFLATED
+from xml.sax.saxutils import escape
 
 
 def _normalize_short_date(raw_value):
@@ -61,6 +65,328 @@ def _serialize_experiment_payload(experiment):
     }
     return json.dumps(payload)
 
+
+def _get_formulation_queryset():
+    return Formulation.objects.prefetch_related('ingredients__material').annotate(
+        last_experiment_at=Max('experiments__created_at')
+    ).order_by('-updated_at', '-created_at')
+
+
+def _serialize_formulation_picker_data(formulations):
+    items = []
+    for formulation in formulations:
+        ingredients = list(formulation.ingredients.all())
+        ingredient_names = [ingredient.material.name for ingredient in ingredients if ingredient.material_id]
+        summary_parts = []
+        for ingredient in ingredients[:3]:
+            if not ingredient.material_id:
+                continue
+            summary_parts.append(
+                '{} {}{}'.format(
+                    ingredient.material.name,
+                    ingredient.ratio_or_amount,
+                    (' ' + ingredient.unit) if ingredient.unit else '',
+                ).strip()
+            )
+        ingredient_summary = ', '.join(summary_parts)
+        if len(ingredients) > 3:
+            ingredient_summary += ' +{} more'.format(len(ingredients) - 3)
+
+        search_tokens = [
+            formulation.name,
+            formulation.manufacture_date or '',
+            formulation.description or '',
+            formulation.memo or '',
+            ' '.join(ingredient_names),
+        ]
+        if isinstance(formulation.conditions, dict):
+            search_tokens.append(' '.join(formulation.conditions.keys()))
+            search_tokens.append(' '.join(str(value) for value in formulation.conditions.values()))
+
+        items.append({
+            'id': formulation.id,
+            'name': formulation.name,
+            'manufacture_date': formulation.manufacture_date or '',
+            'description': formulation.description or '',
+            'memo': formulation.memo or '',
+            'ingredient_summary': ingredient_summary,
+            'ingredient_names': ingredient_names,
+            'ingredient_count': len(ingredients),
+            'last_experiment_at': formulation.last_experiment_at.strftime('%Y-%m-%d %H:%M') if formulation.last_experiment_at else '',
+            'search_text': ' '.join(token for token in search_tokens if token).lower(),
+        })
+    return json.dumps(items)
+
+
+def _sheet_safe_name(name):
+    invalid_chars = ['\\', '/', '?', '*', '[', ']', ':']
+    safe_name = str(name or 'Sheet')
+    for char in invalid_chars:
+        safe_name = safe_name.replace(char, ' ')
+    return safe_name[:31] or 'Sheet'
+
+
+def _xlsx_column_name(index):
+    result = ''
+    current = index + 1
+    while current:
+        current, remainder = divmod(current - 1, 26)
+        result = chr(65 + remainder) + result
+    return result
+
+
+def _build_xlsx_bytes(sheets):
+    def cell_xml(row_index, column_index, value):
+        cell_ref = '{}{}'.format(_xlsx_column_name(column_index), row_index)
+        if value is None or value == '':
+            return '<c r="{}"/>'.format(cell_ref)
+        if isinstance(value, bool):
+            return '<c r="{}" t="inlineStr"><is><t>{}</t></is></c>'.format(
+                cell_ref,
+                escape('TRUE' if value else 'FALSE')
+            )
+        if isinstance(value, (int, float)):
+            return '<c r="{}"><v>{}</v></c>'.format(cell_ref, value)
+        return '<c r="{}" t="inlineStr"><is><t xml:space="preserve">{}</t></is></c>'.format(
+            cell_ref,
+            escape(str(value))
+        )
+
+    workbook_xml = [
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+    ]
+    workbook_rels_xml = [
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    ]
+    content_types_xml = [
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+        '<Default Extension="xml" ContentType="application/xml"/>',
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+    ]
+
+    worksheet_xml_map = {}
+    for sheet_index, (sheet_name, rows) in enumerate(sheets, start=1):
+        safe_name = _sheet_safe_name(sheet_name)
+        workbook_xml.append(
+            '<sheet name="{}" sheetId="{}" r:id="rId{}"/>'.format(
+                escape(safe_name), sheet_index, sheet_index
+            )
+        )
+        workbook_rels_xml.append(
+            '<Relationship Id="rId{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+            'Target="worksheets/sheet{}.xml"/>'.format(sheet_index, sheet_index)
+        )
+        content_types_xml.append(
+            '<Override PartName="/xl/worksheets/sheet{}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'.format(sheet_index)
+        )
+
+        sheet_xml = [
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+        ]
+        for row_index, row in enumerate(rows, start=1):
+            sheet_xml.append('<row r="{}">'.format(row_index))
+            for column_index, value in enumerate(row):
+                sheet_xml.append(cell_xml(row_index, column_index, value))
+            sheet_xml.append('</row>')
+        sheet_xml.append('</sheetData></worksheet>')
+        worksheet_xml_map['xl/worksheets/sheet{}.xml'.format(sheet_index)] = ''.join(sheet_xml)
+
+    workbook_xml.append('</sheets></workbook>')
+    workbook_rels_xml.append(
+        '<Relationship Id="rId{}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'.format(len(sheets) + 1)
+    )
+    workbook_rels_xml.append('</Relationships>')
+    content_types_xml.append('</Types>')
+
+    root_rels_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        '</Relationships>'
+    )
+    styles_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+        '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>'
+        '<fills count="1"><fill><patternFill patternType="none"/></fill></fills>'
+        '<borders count="1"><border/></borders>'
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>'
+        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+        '</styleSheet>'
+    )
+
+    output = BytesIO()
+    with ZipFile(output, 'w', ZIP_DEFLATED) as workbook_zip:
+        workbook_zip.writestr('[Content_Types].xml', ''.join(content_types_xml))
+        workbook_zip.writestr('_rels/.rels', root_rels_xml)
+        workbook_zip.writestr('xl/workbook.xml', ''.join(workbook_xml))
+        workbook_zip.writestr('xl/_rels/workbook.xml.rels', ''.join(workbook_rels_xml))
+        workbook_zip.writestr('xl/styles.xml', styles_xml)
+        for path, content in worksheet_xml_map.items():
+            workbook_zip.writestr(path, content)
+
+    return output.getvalue()
+
+
+def _formulation_condition_summary(formulation):
+    if not isinstance(formulation.conditions, dict):
+        return ''
+    return '; '.join(['{}={}'.format(key, value) for key, value in formulation.conditions.items()])
+
+
+def _formulation_ingredient_summary(formulation):
+    return '; '.join([
+        '{} {}{}'.format(
+            ingredient.material.name,
+            ingredient.ratio_or_amount,
+            (' ' + ingredient.unit) if ingredient.unit else '',
+        ).strip()
+        for ingredient in formulation.ingredients.all()
+        if ingredient.material_id
+    ])
+
+
+def _get_export_queryset(exp_ids):
+    queryset = Experiment.objects.select_related('formulation').prefetch_related(
+        'images',
+        'raw_files',
+        'formulation__ingredients__material',
+    ).order_by('-created_at')
+    if exp_ids:
+        queryset = queryset.filter(id__in=exp_ids)
+    return queryset
+
+
+def _build_flat_export_rows(experiments):
+    condition_keys = sorted({
+        key
+        for experiment in experiments
+        for key in ((experiment.conditions or {}).keys() if isinstance(experiment.conditions, dict) else [])
+    })
+    result_keys = sorted({
+        key
+        for experiment in experiments
+        for key in ((experiment.results or {}).keys() if isinstance(experiment.results, dict) else [])
+    })
+
+    header = [
+        'experiment_id',
+        'evaluation_date',
+        'test_type',
+        'created_at',
+        'updated_at',
+        'memo',
+        'formulation_id',
+        'formulation_name',
+        'formulation_manufacture_date',
+        'formulation_description',
+        'formulation_memo',
+        'ingredient_count',
+        'ingredient_summary',
+        'formulation_conditions_summary',
+        'image_count',
+        'raw_file_count',
+    ] + ['condition__{}'.format(key) for key in condition_keys] + ['result__{}'.format(key) for key in result_keys]
+
+    rows = [header]
+    for experiment in experiments:
+        formulation = experiment.formulation
+        row = [
+            experiment.id,
+            experiment.evaluation_date,
+            experiment.test_type,
+            experiment.created_at.strftime('%Y-%m-%d %H:%M:%S'),
+            experiment.updated_at.strftime('%Y-%m-%d %H:%M:%S'),
+            experiment.memo,
+            formulation.id,
+            formulation.name,
+            formulation.manufacture_date,
+            formulation.description,
+            formulation.memo,
+            formulation.ingredients.count(),
+            _formulation_ingredient_summary(formulation),
+            _formulation_condition_summary(formulation),
+            experiment.images.count(),
+            experiment.raw_files.count(),
+        ]
+        row.extend([(experiment.conditions or {}).get(key, '') if isinstance(experiment.conditions, dict) else '' for key in condition_keys])
+        row.extend([(experiment.results or {}).get(key, '') if isinstance(experiment.results, dict) else '' for key in result_keys])
+        rows.append(row)
+    return rows
+
+
+def _build_multi_export_sheets(experiments):
+    experiments_sheet = _build_flat_export_rows(experiments)
+    linked_formulations = []
+    seen_formulation_ids = set()
+    for experiment in experiments:
+        if experiment.formulation_id in seen_formulation_ids:
+            continue
+        seen_formulation_ids.add(experiment.formulation_id)
+        linked_formulations.append(experiment.formulation)
+
+    formulation_sheet = [[
+        'formulation_id',
+        'name',
+        'manufacture_date',
+        'description',
+        'memo',
+        'ingredient_count',
+        'ingredient_summary',
+        'conditions_summary',
+        'created_at',
+        'updated_at',
+    ]]
+    ingredient_sheet = [[
+        'formulation_id',
+        'formulation_name',
+        'material_id',
+        'material_name',
+        'material_type',
+        'ratio_or_amount',
+        'unit',
+    ]]
+
+    for formulation in linked_formulations:
+        formulation_sheet.append([
+            formulation.id,
+            formulation.name,
+            formulation.manufacture_date,
+            formulation.description,
+            formulation.memo,
+            formulation.ingredients.count(),
+            _formulation_ingredient_summary(formulation),
+            _formulation_condition_summary(formulation),
+            formulation.created_at.strftime('%Y-%m-%d %H:%M:%S'),
+            formulation.updated_at.strftime('%Y-%m-%d %H:%M:%S'),
+        ])
+        for ingredient in formulation.ingredients.all():
+            if not ingredient.material_id:
+                continue
+            ingredient_sheet.append([
+                formulation.id,
+                formulation.name,
+                ingredient.material_id,
+                ingredient.material.name,
+                ingredient.material.material_type,
+                ingredient.ratio_or_amount,
+                ingredient.unit,
+            ])
+
+    return [
+        ('Experiments', experiments_sheet),
+        ('Formulations', formulation_sheet),
+        ('Formulation_Ingredients', ingredient_sheet),
+    ]
+
 def experiment_list(request):
     query = request.GET.get('q', '').strip()
     
@@ -98,10 +424,12 @@ def experiment_add(request):
             evaluation_date = _normalize_short_date(request.POST.get('evaluation_date'))
         except ValueError as exc:
             messages.error(request, str(exc))
-            formulations = Formulation.objects.all()
+            formulations = _get_formulation_queryset()
             cond_fields, res_fields = _collect_experiment_fields()
             return render(request, 'experiments/form.html', {
                 'formulations': formulations,
+                'formulation_picker_json': _serialize_formulation_picker_data(formulations),
+                'selected_formulation_id': formulation_id or '',
                 'cond_fields': cond_fields,
                 'res_fields': res_fields,
                 'evaluation_date': request.POST.get('evaluation_date', ''),
@@ -167,12 +495,14 @@ def experiment_add(request):
         messages.success(request, 'Experiment data successfully logged.')
         return redirect('experiments:list')
         
-    formulations = Formulation.objects.all()
+    formulations = _get_formulation_queryset()
     
     cond_fields, res_fields = _collect_experiment_fields()
     
     return render(request, 'experiments/form.html', {
         'formulations': formulations,
+        'formulation_picker_json': _serialize_formulation_picker_data(formulations),
+        'selected_formulation_id': '',
         'cond_fields': cond_fields,
         'res_fields': res_fields,
         'evaluation_date': '',
@@ -183,7 +513,7 @@ def experiment_add(request):
 
 
 def experiment_batch_add(request):
-    formulations = Formulation.objects.all()
+    formulations = _get_formulation_queryset()
 
     if request.method == 'POST':
         try:
@@ -195,6 +525,8 @@ def experiment_batch_add(request):
             cond_fields, res_fields = _collect_experiment_fields()
             return render(request, 'experiments/batch_form.html', {
                 'formulations': formulations,
+                'formulation_picker_json': _serialize_formulation_picker_data(formulations),
+                'selected_formulation_id': request.POST.get('formulation_id', ''),
                 'cond_fields': cond_fields,
                 'res_fields': res_fields,
                 'evaluation_date': request.POST.get('evaluation_date', ''),
@@ -249,6 +581,8 @@ def experiment_batch_add(request):
     cond_fields, res_fields = _collect_experiment_fields()
     return render(request, 'experiments/batch_form.html', {
         'formulations': formulations,
+        'formulation_picker_json': _serialize_formulation_picker_data(formulations),
+        'selected_formulation_id': '',
         'cond_fields': cond_fields,
         'res_fields': res_fields,
         'evaluation_date': '',
@@ -257,6 +591,30 @@ def experiment_batch_add(request):
             Experiment.objects.order_by('-created_at').first()
         ),
     })
+
+
+def experiment_export(request):
+    export_format = (request.GET.get('format') or 'flat').strip().lower()
+    exp_ids = [exp_id for exp_id in request.GET.getlist('exp_ids') if str(exp_id).strip()]
+    experiments = list(_get_export_queryset(exp_ids))
+
+    if not experiments:
+        messages.warning(request, 'No experiments available for export.')
+        return redirect('experiments:list')
+
+    if export_format == 'multi':
+        sheets = _build_multi_export_sheets(experiments)
+        filename = 'experiments_multi_{}.xlsx'.format(timezone.now().strftime('%Y%m%d_%H%M%S'))
+    else:
+        sheets = [('Experiments', _build_flat_export_rows(experiments))]
+        filename = 'experiments_flat_{}.xlsx'.format(timezone.now().strftime('%Y%m%d_%H%M%S'))
+
+    response = HttpResponse(
+        _build_xlsx_bytes(sheets),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    response['Content-Disposition'] = 'attachment; filename="{}"'.format(filename)
+    return response
 
 
 def experiment_compare(request):
@@ -312,7 +670,7 @@ def experiment_edit(request, pk):
             experiment.evaluation_date = _normalize_short_date(request.POST.get('evaluation_date'))
         except ValueError as exc:
             messages.error(request, str(exc))
-            formulations = Formulation.objects.all()
+            formulations = _get_formulation_queryset()
             all_cond_keys = set()
             all_res_keys = set()
             for exp in Experiment.objects.all():
@@ -359,6 +717,8 @@ def experiment_edit(request, pk):
             return render(request, 'experiments/form.html', {
                 'experiment': experiment,
                 'formulations': formulations,
+                'formulation_picker_json': _serialize_formulation_picker_data(formulations),
+                'selected_formulation_id': experiment.formulation_id or '',
                 'cond_fields': cond_fields,
                 'res_fields': res_fields,
                 'existing_images_html': existing_images_html,
@@ -427,7 +787,7 @@ def experiment_edit(request, pk):
         messages.success(request, 'Experiment data successfully updated.')
         return redirect('experiments:list')
         
-    formulations = Formulation.objects.all()
+    formulations = _get_formulation_queryset()
     
     # Get previously used condition keys and result keys for pre-population
     all_cond_keys = set()
@@ -483,6 +843,8 @@ def experiment_edit(request, pk):
     return render(request, 'experiments/form.html', {
         'experiment': experiment,
         'formulations': formulations,
+        'formulation_picker_json': _serialize_formulation_picker_data(formulations),
+        'selected_formulation_id': experiment.formulation_id or '',
         'cond_fields': cond_fields,
         'res_fields': res_fields,
         'existing_images_html': existing_images_html,

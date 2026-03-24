@@ -41,6 +41,9 @@
         <button id="filter-toggle-btn" class="btn-secondary">
             <i class="fas fa-filter"></i> Filter
         </button>
+        <button type="button" id="columns-toggle-btn" class="btn-secondary">
+            <i class="fas fa-table-columns"></i> Columns
+        </button>
         <button id="om-batch-import-btn" class="btn-success">
             <i class="fas fa-file-excel"></i> Batch Add (Excel Paste)
         </button>
@@ -51,27 +54,27 @@
     <table id="data-table" style="width: 100%; border-collapse: collapse; text-align: left;">
         <thead style="background-color: #F9FAFB; color: var(--text-muted); font-size: 0.875rem; border-bottom: 1px solid var(--border-color);">
             <tr>
-                <th style="padding: 12px 16px; width: 40px; text-align: center;" data-filter="none">
+                <th style="padding: 12px 16px; width: 40px; text-align: center;" data-filter="none" data-column-locked="true" data-col-key="select" data-col-label="Select">
                     <input type="checkbox" id="om-select-all" style="cursor: pointer;">
                 </th>
-                <th style="padding: 12px 16px; font-weight: 500;" data-filter="text">Name</th>
-                <th style="padding: 12px 16px; font-weight: 500;" data-filter="text">Type</th>
-                <th style="padding: 12px 16px; font-weight: 500;" data-filter="num">Cost ($/kg)</th>
-                <th style="padding: 12px 16px; font-weight: 500; text-align: center;" data-filter="text">Commercial</th>
-                <th style="padding: 12px 16px; font-weight: 500;" data-filter="text">Added On</th>
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="name" data-col-label="Name">Name</th>
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="type" data-col-label="Type">Type</th>
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="num" data-col-key="cost_per_kg" data-col-label="Cost ($/kg)">Cost ($/kg)</th>
+                <th style="padding: 12px 16px; font-weight: 500; text-align: center;" data-filter="text" data-col-key="commercial" data-col-label="Commercial">Commercial</th>
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="added_on" data-col-label="Added On">Added On</th>
                 {% if slot_config %}
-                    {% if slot_config.slot_1_name %}<th style="padding: 12px 16px; font-weight: 600; color: #047857;" data-filter="num">{{ slot_config.slot_1_name }}</th>{% endif %}
-                    {% if slot_config.slot_2_name %}<th style="padding: 12px 16px; font-weight: 600; color: #047857;" data-filter="num">{{ slot_config.slot_2_name }}</th>{% endif %}
-                    {% if slot_config.slot_3_name %}<th style="padding: 12px 16px; font-weight: 600; color: #047857;" data-filter="num">{{ slot_config.slot_3_name }}</th>{% endif %}
-                    {% if slot_config.slot_4_name %}<th style="padding: 12px 16px; font-weight: 600; color: #047857;" data-filter="num">{{ slot_config.slot_4_name }}</th>{% endif %}
-                    {% if slot_config.slot_5_name %}<th style="padding: 12px 16px; font-weight: 600; color: #047857;" data-filter="num">{{ slot_config.slot_5_name }}</th>{% endif %}
+                    {% if slot_config.slot_1_name %}<th style="padding: 12px 16px; font-weight: 600; color: #047857;" data-filter="num" data-col-key="slot_1" data-col-label="{{ slot_config.slot_1_name }}">{{ slot_config.slot_1_name }}</th>{% endif %}
+                    {% if slot_config.slot_2_name %}<th style="padding: 12px 16px; font-weight: 600; color: #047857;" data-filter="num" data-col-key="slot_2" data-col-label="{{ slot_config.slot_2_name }}">{{ slot_config.slot_2_name }}</th>{% endif %}
+                    {% if slot_config.slot_3_name %}<th style="padding: 12px 16px; font-weight: 600; color: #047857;" data-filter="num" data-col-key="slot_3" data-col-label="{{ slot_config.slot_3_name }}">{{ slot_config.slot_3_name }}</th>{% endif %}
+                    {% if slot_config.slot_4_name %}<th style="padding: 12px 16px; font-weight: 600; color: #047857;" data-filter="num" data-col-key="slot_4" data-col-label="{{ slot_config.slot_4_name }}">{{ slot_config.slot_4_name }}</th>{% endif %}
+                    {% if slot_config.slot_5_name %}<th style="padding: 12px 16px; font-weight: 600; color: #047857;" data-filter="num" data-col-key="slot_5" data-col-label="{{ slot_config.slot_5_name }}">{{ slot_config.slot_5_name }}</th>{% endif %}
                 {% endif %}
                 {% for key in custom_keys %}
-                <th style="padding: 12px 16px; font-weight: 500;" data-filter="num">{{ key|title }}</th>
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="num" data-col-key="custom_{{ key|slugify }}" data-col-label="{{ key|title }}">{{ key|title }}</th>
                 {% endfor %}
-                <th style="padding: 12px 16px; font-weight: 500;" data-filter="none">Images</th>
-                <th style="padding: 12px 16px; font-weight: 500;" data-filter="none">Raw Data</th>
-                <th style="padding: 12px 16px; font-weight: 500; text-align: right;" data-filter="none">Action</th>
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="none" data-col-key="images" data-col-label="Images">Images</th>
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="none" data-col-key="raw_data" data-col-label="Raw Data">Raw Data</th>
+                <th style="padding: 12px 16px; font-weight: 500; text-align: right;" data-filter="none" data-column-locked="true" data-col-key="action" data-col-label="Action">Action</th>
             </tr>
             <tr class="filter-row-text" style="display: none; background-color: #F3F4F6;">
                 <th></th><th></th><th></th><th></th><th></th><th></th>
@@ -268,6 +271,16 @@ document.addEventListener('DOMContentLoaded', function () {
         tableId: 'data-table',
         toggleButtonId: 'filter-toggle-btn',
         globalSearchId: 'om-global-search'
+    });
+    window.RndColumns.init({
+        tableId: 'data-table',
+        triggerId: 'columns-toggle-btn',
+        storageKey: 'columns_om_list',
+        presets: [
+            { label: 'Core', columns: ['name', 'type', 'cost_per_kg', 'commercial', 'added_on', 'images', 'raw_data'] },
+            { label: 'Technical', columns: ['name', 'type', 'cost_per_kg', 'commercial', 'added_on'], prefixes: ['slot_', 'custom_'] },
+            { label: 'All', key: '__all__' }
+        ]
     });
 
     const batchDeleteBtn = document.getElementById('om-batch-delete-btn');

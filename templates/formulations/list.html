@@ -36,19 +36,22 @@
         <button type="button" id="filter-toggle-btn" class="btn-secondary">
             <i class="fas fa-filter" style="margin-right: 8px;"></i> Filter
         </button>
+        <button type="button" id="columns-toggle-btn" class="btn-secondary">
+            <i class="fas fa-table-columns" style="margin-right: 8px;"></i> Columns
+        </button>
     </div>
     <table id="data-table" style="width: 100%; border-collapse: collapse; text-align: left;">
         <thead style="background-color: #F9FAFB; color: var(--text-muted); font-size: 0.875rem; border-bottom: 1px solid var(--border-color);">
             <tr>
-                <th style="padding: 12px 16px; font-weight: 500;" data-filter="text">Name</th>
-                <th style="padding: 12px 16px; font-weight: 500; width: 30%;" data-filter="text">Ingredients</th>
-                <th style="padding: 12px 16px; font-weight: 500;" data-filter="num">Est. Cost ($/kg)</th>
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="name" data-col-label="Name">Name</th>
+                <th style="padding: 12px 16px; font-weight: 500; width: 30%;" data-filter="text" data-col-key="ingredients" data-col-label="Ingredients">Ingredients</th>
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="num" data-col-key="estimated_cost" data-col-label="Est. Cost ($/kg)">Est. Cost ($/kg)</th>
                 {% for key in condition_keys %}
-                <th style="padding: 12px 16px; font-weight: 500;" data-filter="num">
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="num" data-col-key="condition_{{ key|slugify }}" data-col-label="{{ key|title }}">
                     {{ key|title }}
                 </th>
                 {% endfor %}
-                <th style="padding: 12px 16px; font-weight: 500; text-align: right;" data-filter="none">Action</th>
+                <th style="padding: 12px 16px; font-weight: 500; text-align: right;" data-filter="none" data-column-locked="true" data-col-key="action" data-col-label="Action">Action</th>
             </tr>
             <tr class="filter-row-text" style="display: none; background-color: #F3F4F6;">
                 <th></th><th></th><th></th>
@@ -103,6 +106,16 @@ document.addEventListener('DOMContentLoaded', function () {
         tableId: 'data-table',
         toggleButtonId: 'filter-toggle-btn',
         globalSearchId: 'formulations-global-search'
+    });
+    window.RndColumns.init({
+        tableId: 'data-table',
+        triggerId: 'columns-toggle-btn',
+        storageKey: 'columns_formulations_list',
+        presets: [
+            { label: 'Core', columns: ['name', 'ingredients', 'estimated_cost'] },
+            { label: 'Technical', columns: ['name', 'ingredients', 'estimated_cost'], prefixes: ['condition_'] },
+            { label: 'All', key: '__all__' }
+        ]
     });
 });
 </script>

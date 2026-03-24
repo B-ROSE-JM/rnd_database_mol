@@ -517,6 +517,411 @@
                 });
             }
         };
+
+        window.RndFormulationPicker = {
+            create: function (options) {
+                const root = options.root;
+                const input = options.input;
+                const formulations = Array.isArray(options.data) ? options.data.slice() : [];
+                if (!root || !input) return null;
+
+                const favoritesKey = options.favoritesKey || 'favorite_experiment_formulations';
+                const recentKey = options.recentKey || 'recent_experiment_formulations';
+                const maxQuickItems = options.maxQuickItems || 8;
+                const resultLimit = options.resultLimit || 12;
+
+                root.innerHTML = `
+                    <div style="display:flex; flex-direction:column; gap:12px; border:1px solid var(--border-color); border-radius:8px; padding:14px; background:#FBFCFE;">
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                            <div>
+                                <div style="font-size:0.75rem; font-weight:700; color:#6B7280; margin-bottom:6px; text-transform:uppercase; letter-spacing:0.04em;">Recent</div>
+                                <div class="fp-recent" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+                            </div>
+                            <div>
+                                <div style="font-size:0.75rem; font-weight:700; color:#6B7280; margin-bottom:6px; text-transform:uppercase; letter-spacing:0.04em;">Favorites</div>
+                                <div class="fp-favorites" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+                            </div>
+                        </div>
+                        <div>
+                            <input type="text" class="fp-search" placeholder="Search formulation, ingredients, memo..." style="width:100%; padding:10px 12px; border:1px solid var(--border-color); border-radius:6px; background:white;">
+                        </div>
+                        <div class="fp-selected" style="display:none;"></div>
+                        <div class="fp-results" style="display:flex; flex-direction:column; gap:8px; max-height:280px; overflow-y:auto;"></div>
+                    </div>
+                `;
+
+                const recentWrap = root.querySelector('.fp-recent');
+                const favoritesWrap = root.querySelector('.fp-favorites');
+                const searchInput = root.querySelector('.fp-search');
+                const selectedWrap = root.querySelector('.fp-selected');
+                const resultsWrap = root.querySelector('.fp-results');
+
+                function loadList(key) {
+                    try { return JSON.parse(localStorage.getItem(key) || '[]'); }
+                    catch (error) { return []; }
+                }
+
+                function saveList(key, value) {
+                    localStorage.setItem(key, JSON.stringify(value));
+                }
+
+                function getItem(id) {
+                    const normalizedId = String(id || '');
+                    return formulations.find(function (item) { return String(item.id) === normalizedId; }) || null;
+                }
+
+                function isFavorite(id) {
+                    return loadList(favoritesKey).includes(String(id));
+                }
+
+                function toggleFavorite(id) {
+                    const normalizedId = String(id);
+                    const current = loadList(favoritesKey);
+                    const index = current.indexOf(normalizedId);
+                    if (index === -1) current.unshift(normalizedId);
+                    else current.splice(index, 1);
+                    saveList(favoritesKey, current);
+                    renderAll();
+                }
+
+                function touchRecent(id) {
+                    const normalizedId = String(id);
+                    const current = loadList(recentKey).filter(function (value) { return value !== normalizedId; });
+                    current.unshift(normalizedId);
+                    saveList(recentKey, current.slice(0, maxQuickItems));
+                }
+
+                function createQuickButton(item, starred) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = item.name;
+                    button.style.cssText = 'padding:6px 10px; border:1px solid ' + (starred ? '#FCD34D' : '#D1D5DB') + '; border-radius:999px; background:' + (starred ? '#FFFBEB' : 'white') + '; color:#374151; font-size:0.8125rem; cursor:pointer;';
+                    button.addEventListener('click', function () { api.setValue(item.id, true); });
+                    return button;
+                }
+
+                function renderQuickList(wrapper, ids, emptyMessage, starred) {
+                    wrapper.innerHTML = '';
+                    const validItems = ids.map(getItem).filter(Boolean).slice(0, maxQuickItems);
+                    if (!validItems.length) {
+                        const empty = document.createElement('div');
+                        empty.textContent = emptyMessage;
+                        empty.style.cssText = 'font-size:0.8125rem; color:#9CA3AF; padding:6px 0;';
+                        wrapper.appendChild(empty);
+                        return;
+                    }
+                    validItems.forEach(function (item) {
+                        wrapper.appendChild(createQuickButton(item, starred));
+                    });
+                }
+
+                function renderSelected() {
+                    const item = getItem(input.value);
+                    if (!item) {
+                        selectedWrap.style.display = 'none';
+                        selectedWrap.innerHTML = '';
+                        return;
+                    }
+
+                    selectedWrap.style.display = 'block';
+                    selectedWrap.innerHTML = `
+                        <div style="border:1px solid #C7D2FE; background:#EEF2FF; border-radius:8px; padding:12px;">
+                            <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start;">
+                                <div style="min-width:0;">
+                                    <div style="font-weight:700; color:#312E81; word-break:break-word;">${item.name}</div>
+                                    <div style="margin-top:4px; font-size:0.8125rem; color:#6366F1;">${item.manufacture_date || 'No manufacture date'}${item.last_experiment_at ? ' | Last used ' + item.last_experiment_at : ''}</div>
+                                    <div style="margin-top:6px; font-size:0.8125rem; color:#4B5563; word-break:break-word;">${item.ingredient_summary || item.description || 'No formulation summary'}</div>
+                                </div>
+                                <div style="display:flex; gap:6px;">
+                                    <button type="button" class="fp-toggle-favorite" style="background:none; border:1px solid #C7D2FE; border-radius:6px; padding:6px 8px; cursor:pointer; color:${isFavorite(item.id) ? '#F59E0B' : '#6B7280'};">${isFavorite(item.id) ? '&#9733;' : '&#9734;'}</button>
+                                    <button type="button" class="fp-clear-selection" style="background:none; border:1px solid #C7D2FE; border-radius:6px; padding:6px 8px; cursor:pointer; color:#6B7280;">Clear</button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+
+                    selectedWrap.querySelector('.fp-toggle-favorite').addEventListener('click', function () {
+                        toggleFavorite(item.id);
+                    });
+                    selectedWrap.querySelector('.fp-clear-selection').addEventListener('click', function () {
+                        api.setValue('', false);
+                    });
+                }
+
+                function createResultCard(item) {
+                    const row = document.createElement('div');
+                    row.style.cssText = 'display:flex; justify-content:space-between; align-items:flex-start; gap:12px; width:100%; text-align:left; padding:12px; border:1px solid ' + (String(item.id) === String(input.value) ? '#818CF8' : '#E5E7EB') + '; border-radius:8px; background:' + (String(item.id) === String(input.value) ? '#EEF2FF' : 'white') + '; cursor:pointer;';
+
+                    const textWrap = document.createElement('div');
+                    textWrap.style.cssText = 'min-width:0;';
+                    textWrap.innerHTML = `
+                        <div style="font-weight:600; color:#111827; word-break:break-word;">${item.name}</div>
+                        <div style="margin-top:4px; font-size:0.75rem; color:#6B7280;">${item.manufacture_date || 'No manufacture date'}${item.last_experiment_at ? ' | Last used ' + item.last_experiment_at : ''}</div>
+                        <div style="margin-top:6px; font-size:0.8125rem; color:#4B5563; word-break:break-word;">${item.ingredient_summary || item.description || 'No formulation summary'}</div>
+                    `;
+
+                    const favoriteButton = document.createElement('button');
+                    favoriteButton.type = 'button';
+                    favoriteButton.className = 'fp-row-favorite';
+                    favoriteButton.innerHTML = isFavorite(item.id) ? '&#9733;' : '&#9734;';
+                    favoriteButton.style.cssText = 'background:none; border:none; color:' + (isFavorite(item.id) ? '#F59E0B' : '#9CA3AF') + '; font-size:1.1rem; cursor:pointer; padding:2px 4px;';
+
+                    row.appendChild(textWrap);
+                    row.appendChild(favoriteButton);
+
+                    row.addEventListener('click', function () { api.setValue(item.id, true); });
+                    favoriteButton.addEventListener('click', function (event) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        toggleFavorite(item.id);
+                    });
+                    return row;
+                }
+
+                function renderResults() {
+                    const query = searchInput.value.trim().toLowerCase();
+                    const favoriteIds = loadList(favoritesKey);
+                    const recentIds = loadList(recentKey);
+                    let items = formulations.slice();
+
+                    if (query) {
+                        items = items.filter(function (item) {
+                            return item.search_text.indexOf(query) !== -1;
+                        });
+                    }
+
+                    items.sort(function (left, right) {
+                        const leftFavorite = favoriteIds.includes(String(left.id)) ? 0 : 1;
+                        const rightFavorite = favoriteIds.includes(String(right.id)) ? 0 : 1;
+                        if (leftFavorite !== rightFavorite) return leftFavorite - rightFavorite;
+
+                        const leftRecent = recentIds.indexOf(String(left.id));
+                        const rightRecent = recentIds.indexOf(String(right.id));
+                        if (leftRecent !== -1 || rightRecent !== -1) {
+                            if (leftRecent === -1) return 1;
+                            if (rightRecent === -1) return -1;
+                            return leftRecent - rightRecent;
+                        }
+                        return left.name.localeCompare(right.name);
+                    });
+
+                    resultsWrap.innerHTML = '';
+                    const limitedItems = items.slice(0, resultLimit);
+                    if (!limitedItems.length) {
+                        const empty = document.createElement('div');
+                        empty.textContent = query ? 'No formulations match this search.' : 'No formulations available.';
+                        empty.style.cssText = 'padding:12px; color:#9CA3AF; font-size:0.875rem; text-align:center;';
+                        resultsWrap.appendChild(empty);
+                        return;
+                    }
+
+                    limitedItems.forEach(function (item) {
+                        resultsWrap.appendChild(createResultCard(item));
+                    });
+                }
+
+                function renderAll() {
+                    renderQuickList(recentWrap, loadList(recentKey), 'No recent formulations yet.', false);
+                    renderQuickList(favoritesWrap, loadList(favoritesKey), 'No favorite formulations yet.', true);
+                    renderSelected();
+                    renderResults();
+                }
+
+                const api = {
+                    setValue: function (value, rememberRecent) {
+                        input.value = value ? String(value) : '';
+                        if (value && rememberRecent !== false) {
+                            touchRecent(value);
+                        }
+                        renderAll();
+                        if (typeof options.onChange === 'function') {
+                            options.onChange(input.value, getItem(input.value));
+                        }
+                    },
+                    getValue: function () {
+                        return input.value;
+                    },
+                    refresh: renderAll
+                };
+
+                searchInput.addEventListener('input', renderResults);
+                renderAll();
+                return api;
+            }
+        };
+
+        window.RndColumns = {
+            init: function (options) {
+                const table = document.getElementById(options.tableId);
+                const trigger = document.getElementById(options.triggerId);
+                if (!table || !trigger) return null;
+
+                const headerRow = table.querySelector('thead tr:first-child');
+                if (!headerRow) return null;
+
+                const storageKey = options.storageKey || ('columns_' + options.tableId);
+                const presets = Array.isArray(options.presets) ? options.presets : [];
+                const headerCells = Array.from(headerRow.cells);
+                const columns = headerCells.map(function (cell, index) {
+                    return {
+                        index: index,
+                        key: cell.dataset.colKey || ('col_' + index),
+                        label: (cell.dataset.colLabel || cell.textContent || '').trim() || ('Column ' + (index + 1)),
+                        locked: cell.dataset.columnLocked === 'true'
+                    };
+                });
+
+                function loadVisibility() {
+                    try {
+                        return JSON.parse(localStorage.getItem(storageKey) || '{}');
+                    } catch (error) {
+                        return {};
+                    }
+                }
+
+                function saveVisibility(visibility) {
+                    localStorage.setItem(storageKey, JSON.stringify(visibility));
+                }
+
+                function buildPresetVisibility(preset) {
+                    if (!preset || preset.key === '__all__') {
+                        return {};
+                    }
+
+                    const visibleKeys = Array.isArray(preset.columns) ? preset.columns : [];
+                    const visiblePrefixes = Array.isArray(preset.prefixes) ? preset.prefixes : [];
+                    const visibility = {};
+
+                    columns.forEach(function (column) {
+                        if (column.locked) {
+                            visibility[column.key] = true;
+                            return;
+                        }
+
+                        const matchesKey = visibleKeys.includes(column.key);
+                        const matchesPrefix = visiblePrefixes.some(function (prefix) {
+                            return column.key.indexOf(prefix) === 0;
+                        });
+                        visibility[column.key] = matchesKey || matchesPrefix;
+                    });
+
+                    return visibility;
+                }
+
+                function getRows() {
+                    return Array.from(table.querySelectorAll('tr'));
+                }
+
+                function applyVisibility(visibility) {
+                    getRows().forEach(function (row) {
+                        if (row.cells.length === 1 && row.cells[0].colSpan > 1) return;
+                        columns.forEach(function (column) {
+                            const cell = row.cells[column.index];
+                            if (!cell) return;
+                            const isVisible = column.locked || visibility[column.key] !== false;
+                            cell.style.display = isVisible ? '' : 'none';
+                        });
+                    });
+                }
+
+                const panel = document.createElement('div');
+                panel.style.cssText = 'display:none; position:absolute; min-width:260px; max-width:320px; padding:14px; background:white; border:1px solid #E5E7EB; border-radius:10px; box-shadow:0 16px 40px rgba(15,23,42,0.16); z-index:10020;';
+                document.body.appendChild(panel);
+
+                function renderPanel() {
+                    const visibility = loadVisibility();
+                    panel.innerHTML = `
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:10px;">
+                            <strong style="font-size:0.875rem; color:#111827;">Choose Columns</strong>
+                            <button type="button" class="rc-reset" style="background:none; border:none; color:#4F46E5; cursor:pointer; font-size:0.8125rem; font-weight:600;">Reset</button>
+                        </div>
+                        <div class="rc-presets" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;"></div>
+                        <div class="rc-list" style="display:flex; flex-direction:column; gap:8px; max-height:300px; overflow-y:auto;"></div>
+                    `;
+                    const presetsWrap = panel.querySelector('.rc-presets');
+                    const list = panel.querySelector('.rc-list');
+
+                    if (presets.length) {
+                        presets.forEach(function (preset) {
+                            const button = document.createElement('button');
+                            button.type = 'button';
+                            button.textContent = preset.label;
+                            button.style.cssText = 'padding:6px 10px; border:1px solid #C7D2FE; border-radius:999px; background:#EEF2FF; color:#4338CA; cursor:pointer; font-size:0.75rem; font-weight:600;';
+                            button.addEventListener('click', function () {
+                                const presetVisibility = buildPresetVisibility(preset);
+                                saveVisibility(presetVisibility);
+                                applyVisibility(presetVisibility);
+                                renderPanel();
+                            });
+                            presetsWrap.appendChild(button);
+                        });
+                    } else {
+                        presetsWrap.style.display = 'none';
+                    }
+
+                    columns.forEach(function (column) {
+                        const item = document.createElement('label');
+                        item.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:0.875rem; color:#374151;' + (column.locked ? ' opacity:0.6;' : '');
+                        const checked = column.locked || visibility[column.key] !== false;
+                        item.innerHTML = '<input type="checkbox" ' + (checked ? 'checked ' : '') + (column.locked ? 'disabled ' : '') + 'data-column-key="' + column.key + '" style="cursor:pointer;"> <span>' + column.label + '</span>';
+                        list.appendChild(item);
+                    });
+
+                    panel.querySelector('.rc-reset').addEventListener('click', function () {
+                        saveVisibility({});
+                        applyVisibility({});
+                        renderPanel();
+                    });
+
+                    list.querySelectorAll('input[type="checkbox"]').forEach(function (checkbox) {
+                        checkbox.addEventListener('change', function () {
+                            const nextVisibility = loadVisibility();
+                            nextVisibility[this.dataset.columnKey] = this.checked;
+                            saveVisibility(nextVisibility);
+                            applyVisibility(nextVisibility);
+                        });
+                    });
+                }
+
+                function openPanel() {
+                    renderPanel();
+                    const rect = trigger.getBoundingClientRect();
+                    panel.style.top = (window.scrollY + rect.bottom + 8) + 'px';
+                    panel.style.left = Math.max(12, window.scrollX + rect.left - 40) + 'px';
+                    panel.style.display = 'block';
+                }
+
+                function closePanel() {
+                    panel.style.display = 'none';
+                }
+
+                trigger.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (panel.style.display === 'block') closePanel();
+                    else openPanel();
+                });
+
+                document.addEventListener('click', function (event) {
+                    if (panel.style.display !== 'block') return;
+                    if (panel.contains(event.target) || trigger.contains(event.target)) return;
+                    closePanel();
+                });
+
+                document.addEventListener('keydown', function (event) {
+                    if (event.key === 'Escape' && panel.style.display === 'block') {
+                        closePanel();
+                    }
+                });
+
+                applyVisibility(loadVisibility());
+                return {
+                    refresh: function () {
+                        applyVisibility(loadVisibility());
+                    }
+                };
+            }
+        };
     </script>
     {% block extra_js %}{% endblock %}
 </body>

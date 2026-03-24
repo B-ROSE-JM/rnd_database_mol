@@ -12,22 +12,25 @@
     <div style="padding: 16px 24px; border-bottom: 1px solid var(--border-color); background-color: #F9FAFB;">
         <input type="text" id="material-search-input" placeholder="Search materials..."
             style="padding: 8px 12px; width: 300px; border: 1px solid var(--border-color); border-radius: 6px;">
+        <button type="button" id="columns-toggle-btn" class="btn-secondary" style="margin-left: 12px;">
+            <i class="fas fa-table-columns" style="margin-right: 8px;"></i> Columns
+        </button>
     </div>
 
-    <table style="width: 100%; border-collapse: collapse; text-align: left;">
+    <table id="data-table" style="width: 100%; border-collapse: collapse; text-align: left;">
         <thead
             style="background-color: #F9FAFB; color: var(--text-muted); font-size: 0.875rem; border-bottom: 1px solid var(--border-color);">
             <tr>
-                <th style="padding: 12px 24px; font-weight: 500;">Name</th>
-                <th style="padding: 12px 24px; font-weight: 500;">Type</th>
-                <th style="padding: 12px 24px; font-weight: 500;">Added On</th>
+                <th style="padding: 12px 24px; font-weight: 500;" data-col-key="name" data-col-label="Name">Name</th>
+                <th style="padding: 12px 24px; font-weight: 500;" data-col-key="type" data-col-label="Type">Type</th>
+                <th style="padding: 12px 24px; font-weight: 500;" data-col-key="added_on" data-col-label="Added On">Added On</th>
                 <!-- Dynamic Columns -->
                 {% for key in custom_keys %}
-                <th style="padding: 12px 24px; font-weight: 500;">{{ key|title }}</th>
+                <th style="padding: 12px 24px; font-weight: 500;" data-col-key="custom_{{ key|slugify }}" data-col-label="{{ key|title }}">{{ key|title }}</th>
                 {% endfor %}
-                <th style="padding: 12px 24px; font-weight: 500;">Images</th>
-                <th style="padding: 12px 24px; font-weight: 500;">Raw Data</th>
-                <th style="padding: 12px 24px; font-weight: 500; text-align: right;">Action</th>
+                <th style="padding: 12px 24px; font-weight: 500;" data-col-key="images" data-col-label="Images">Images</th>
+                <th style="padding: 12px 24px; font-weight: 500;" data-col-key="raw_data" data-col-label="Raw Data">Raw Data</th>
+                <th style="padding: 12px 24px; font-weight: 500; text-align: right;" data-column-locked="true" data-col-key="action" data-col-label="Action">Action</th>
             </tr>
         </thead>
         <tbody>
@@ -121,6 +124,16 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        window.RndColumns.init({
+            tableId: 'data-table',
+            triggerId: 'columns-toggle-btn',
+            storageKey: 'columns_materials_list',
+            presets: [
+                { label: 'Core', columns: ['name', 'type', 'added_on', 'images', 'raw_data'] },
+                { label: 'Technical', columns: ['name', 'type', 'added_on'], prefixes: ['custom_'] },
+                { label: 'All', key: '__all__' }
+            ]
+        });
         // --- Search Filter Logic ---
         const searchInput = document.getElementById('material-search-input');
         // Select all rows inside the tbody
