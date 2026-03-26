@@ -141,24 +141,140 @@
             <h3 style="margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-color);">4. Image
                 Attachment (Optional)</h3>
 
-            {% if existing_images_html %}
-            <div style="margin-bottom: 16px;">
-                <h4 style="font-size: 0.875rem; color: var(--text-muted); margin-bottom: 8px;">Existing Images</h4>
-                <div style="display: flex; flex-direction: column; gap: 8px;">{{ existing_images_html|safe }}</div>
+            {% if experiment %}
+            <div style="display: grid; gap: 16px; margin-bottom: 20px;">
+                <div style="border: 1px solid #DBEAFE; border-radius: 8px; padding: 16px; background-color: #F8FBFF;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <div>
+                            <h4 style="margin: 0 0 4px; color: #1D4ED8;">Porosity Images</h4>
+                            <p style="margin: 0; font-size: 0.8125rem; color: var(--text-muted);">Porosity analysis will be enabled only for images in this section.</p>
+                        </div>
+                        <span style="font-size: 0.75rem; color: #1D4ED8; background-color: #DBEAFE; padding: 4px 10px; border-radius: 999px;">{{ porosity_images|length }} image{{ porosity_images|length|pluralize }}</span>
+                    </div>
+                    {% if porosity_images %}
+                    <div style="display: flex; flex-direction: column; gap: 10px;">
+                        {% for img in porosity_images %}
+                        <div id="porosity-image-card-{{ img.id }}" style="display: flex; gap: 12px; align-items: flex-start; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; background-color: white;">
+                            <img src="{{ img.image.url }}" style="width: 72px; height: 72px; object-fit: cover; border-radius: 6px;">
+                            <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;">
+                                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
+                                    <div>
+                                        <div style="font-size: 0.875rem; font-weight: 600; color: var(--text-main);">Porosity Image #{{ forloop.counter }}</div>
+                                        <div style="font-size: 0.75rem; color: var(--text-muted);">Uploaded {{ img.uploaded_at|date:"Y-m-d H:i" }}</div>
+                                    </div>
+                                    <button type="button"
+                                        class="porosity-analyze-btn"
+                                        data-image-id="{{ img.id }}"
+                                        data-image-url="{{ img.image.url }}"
+                                        data-threshold="{{ img.porosity_threshold_value|default_if_none:'' }}"
+                                        data-threshold-mode="{{ img.porosity_threshold_mode|default:'auto' }}"
+                                        data-min-pore-area="{{ img.porosity_min_pore_area|default_if_none:'20' }}"
+                                        data-roi-x="{{ img.porosity_roi_x|default_if_none:'' }}"
+                                        data-roi-y="{{ img.porosity_roi_y|default_if_none:'' }}"
+                                        data-roi-width="{{ img.porosity_roi_width|default_if_none:'' }}"
+                                        data-roi-height="{{ img.porosity_roi_height|default_if_none:'' }}"
+                                        data-porosity-percent="{{ img.porosity_percent|default_if_none:'' }}"
+                                        data-pore-count="{{ img.pore_count|default_if_none:'' }}"
+                                        data-mean-pore-area="{{ img.mean_pore_area_px|default_if_none:'' }}"
+                                        data-overlay-url="{% if img.porosity_overlay %}{{ img.porosity_overlay.url }}{% endif %}"
+                                        style="padding: 7px 12px; border: 1px solid #BFDBFE; border-radius: 6px; background-color: white; color: #1D4ED8; font-size: 0.8125rem; font-weight: 600; cursor: pointer;">
+                                        {% if img.porosity_percent %}Re-analyze{% else %}Analyze Porosity{% endif %}
+                                    </button>
+                                </div>
+                                <input type="hidden" name="existing_image_ids[]" value="{{ img.id }}">
+                                <input type="text" name="existing_image_descs[]" value="{{ img.description }}" placeholder="Image description"
+                                    style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
+                                <div id="porosity-result-{{ img.id }}" style="display: flex; gap: 8px; flex-wrap: wrap; font-size: 0.75rem;">
+                                    {% if img.porosity_percent %}
+                                    <span style="background-color: #DCFCE7; color: #166534; padding: 4px 8px; border-radius: 999px;">Porosity {{ img.porosity_percent|floatformat:2 }}%</span>
+                                    <span style="background-color: #E0F2FE; color: #0369A1; padding: 4px 8px; border-radius: 999px;">Pores {{ img.pore_count|default:"-" }}</span>
+                                    {% if img.porosity_overlay %}
+                                    <a href="{{ img.porosity_overlay.url }}" target="_blank" style="background-color: #EEF2FF; color: #4338CA; padding: 4px 8px; border-radius: 999px; text-decoration: none;">Overlay</a>
+                                    {% endif %}
+                                    {% else %}
+                                    <span style="color: var(--text-muted);">No porosity result saved yet.</span>
+                                    {% endif %}
+                                </div>
+                                <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
+                                    <label style="color: #047857; font-size: 0.8125rem; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                                        <input type="checkbox" name="representative_image_ids[]" value="{{ img.id }}" {% if img.is_representative %}checked{% endif %}> Representative
+                                    </label>
+                                    <label style="color: #EF4444; font-size: 0.8125rem; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                                        <input type="checkbox" name="delete_image_ids[]" value="{{ img.id }}"> Delete
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p style="margin: 0; color: var(--text-muted); font-size: 0.875rem;">No porosity images uploaded yet.</p>
+                    {% endif %}
+                </div>
+
+                <div style="border: 1px solid #E5E7EB; border-radius: 8px; padding: 16px; background-color: #FAFAFA;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <div>
+                            <h4 style="margin: 0 0 4px;">General Images</h4>
+                            <p style="margin: 0; font-size: 0.8125rem; color: var(--text-muted);">Reference, macro, setup, and other non-porosity images.</p>
+                        </div>
+                        <span style="font-size: 0.75rem; color: #4B5563; background-color: #E5E7EB; padding: 4px 10px; border-radius: 999px;">{{ general_images|length }} image{{ general_images|length|pluralize }}</span>
+                    </div>
+                    {% if general_images %}
+                    <div style="display: flex; flex-direction: column; gap: 10px;">
+                        {% for img in general_images %}
+                        <div style="display: flex; gap: 12px; align-items: flex-start; padding: 10px; border: 1px solid var(--border-color); border-radius: 8px; background-color: white;">
+                            <img src="{{ img.image.url }}" style="width: 72px; height: 72px; object-fit: cover; border-radius: 6px;">
+                            <div style="flex: 1; display: flex; flex-direction: column; gap: 8px;">
+                                <div style="font-size: 0.875rem; font-weight: 600; color: var(--text-main);">General Image #{{ forloop.counter }}</div>
+                                <input type="hidden" name="existing_image_ids[]" value="{{ img.id }}">
+                                <input type="text" name="existing_image_descs[]" value="{{ img.description }}" placeholder="Image description"
+                                    style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
+                                <div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap;">
+                                    <label style="color: #047857; font-size: 0.8125rem; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                                        <input type="checkbox" name="representative_image_ids[]" value="{{ img.id }}" {% if img.is_representative %}checked{% endif %}> Representative
+                                    </label>
+                                    <label style="color: #EF4444; font-size: 0.8125rem; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                                        <input type="checkbox" name="delete_image_ids[]" value="{{ img.id }}"> Delete
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p style="margin: 0; color: var(--text-muted); font-size: 0.875rem;">No general images uploaded yet.</p>
+                    {% endif %}
+                </div>
             </div>
             {% endif %}
 
-            <div id="image-drop-zone"
-                style="margin-bottom: 12px; padding: 24px; border: 2px dashed var(--border-color); border-radius: 8px; text-align: center; background-color: #F8FAFC;">
-                <label style="display: block; cursor: pointer;">
-                    <span
-                        style="display: block; margin-bottom: 8px; font-weight: 500; color: var(--primary-color);">Click or drag files here to upload Microscope / SEM Imagery (Multiple allowed)</span>
-                    <input type="file" name="image_files" id="image_files_input" multiple
-                        style="width: 100%; max-width: 300px; margin: 0 auto; display: block;" accept="image/*">
-                </label>
-            </div>
-            <div id="image-desc-container" style="display: flex; flex-direction: column; gap: 8px;">
-                <!-- Dynamic per-image description inputs will be appended here -->
+            <div style="display: grid; gap: 16px;">
+                <div style="border: 1px solid #DBEAFE; border-radius: 8px; padding: 16px; background-color: #F8FBFF;">
+                    <h4 style="margin: 0 0 10px; color: #1D4ED8;">Upload Porosity Images</h4>
+                    <div id="porosity-image-drop-zone"
+                        style="margin-bottom: 12px; padding: 24px; border: 2px dashed #93C5FD; border-radius: 8px; text-align: center; background-color: white;">
+                        <label style="display: block; cursor: pointer;">
+                            <span style="display: block; margin-bottom: 8px; font-weight: 500; color: #1D4ED8;">Click or drag porous cross-section images here</span>
+                            <input type="file" name="porosity_image_files" id="porosity_image_files_input" multiple
+                                style="width: 100%; max-width: 320px; margin: 0 auto; display: block;" accept="image/*">
+                        </label>
+                    </div>
+                    <div id="porosity-image-desc-container" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                </div>
+
+                <div style="border: 1px solid #E5E7EB; border-radius: 8px; padding: 16px; background-color: #FAFAFA;">
+                    <h4 style="margin: 0 0 10px;">Upload General Images</h4>
+                    <div id="general-image-drop-zone"
+                        style="margin-bottom: 12px; padding: 24px; border: 2px dashed var(--border-color); border-radius: 8px; text-align: center; background-color: white;">
+                        <label style="display: block; cursor: pointer;">
+                            <span style="display: block; margin-bottom: 8px; font-weight: 500; color: var(--primary-color);">Click or drag reference images here</span>
+                            <input type="file" name="general_image_files" id="general_image_files_input" multiple
+                                style="width: 100%; max-width: 320px; margin: 0 auto; display: block;" accept="image/*">
+                        </label>
+                    </div>
+                    <div id="general-image-desc-container" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                </div>
             </div>
         </div>
 
@@ -196,6 +312,75 @@
             <button type="submit" class="btn-primary" style="padding: 10px 24px;">Log Data</button>
         </div>
     </form>
+</div>
+
+<div id="porosity-modal" style="display:none; position:fixed; inset:0; background-color:rgba(15,23,42,0.72); z-index:10020; align-items:center; justify-content:center; padding:24px;">
+    <div style="width:min(960px, 96vw); max-height:92vh; overflow:auto; background-color:white; border-radius:12px; box-shadow:0 20px 45px rgba(15,23,42,0.28);">
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:18px 22px; border-bottom:1px solid var(--border-color);">
+            <div>
+                <h3 style="margin:0 0 4px;">Porosity Analysis</h3>
+                <p style="margin:0; font-size:0.8125rem; color:var(--text-muted);">The latest analysis values are saved each time you run this calculation.</p>
+            </div>
+            <button type="button" id="porosity-modal-close" style="border:none; background:none; color:#6B7280; font-size:1.5rem; cursor:pointer;">&times;</button>
+        </div>
+        <div style="display:grid; grid-template-columns:minmax(280px, 1.1fr) minmax(260px, 0.9fr); gap:20px; padding:22px;">
+            <div>
+                <div id="porosity-image-stage" style="position:relative; width:100%; display:inline-block; user-select:none;">
+                    <img id="porosity-modal-image" src="" draggable="false" style="width:100%; max-height:520px; object-fit:contain; border-radius:10px; border:1px solid var(--border-color); background-color:#F8FAFC; display:block;">
+                    <div id="porosity-roi-box" style="display:none; position:absolute; border:2px solid #2563EB; background-color:rgba(37,99,235,0.14); border-radius:8px; pointer-events:none;"></div>
+                </div>
+                <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+                    <button type="button" id="porosity-roi-full-btn" style="padding:8px 12px; border:1px solid #BFDBFE; border-radius:999px; background-color:#EFF6FF; color:#1D4ED8; cursor:pointer; font-size:0.8125rem;">Full Image</button>
+                    <button type="button" id="porosity-roi-center-btn" style="padding:8px 12px; border:1px solid #BFDBFE; border-radius:999px; background-color:#EFF6FF; color:#1D4ED8; cursor:pointer; font-size:0.8125rem;">Center 50%</button>
+                    <button type="button" id="porosity-roi-clear-btn" style="padding:8px 12px; border:1px solid #E5E7EB; border-radius:999px; background-color:white; color:#4B5563; cursor:pointer; font-size:0.8125rem;">Clear ROI</button>
+                </div>
+                <div style="margin-top:8px; font-size:0.75rem; color:var(--text-muted);">이미지 위를 드래그해서 분석 영역을 지정하세요. ROI가 없으면 전체 이미지를 분석합니다.</div>
+                <div id="porosity-modal-overlay-wrap" style="display:none; margin-top:12px;">
+                    <a id="porosity-modal-overlay-link" href="" target="_blank" style="font-size:0.8125rem; color:#1D4ED8; text-decoration:none;">Open saved overlay image</a>
+                </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:14px;">
+                <input type="hidden" id="porosity-image-id">
+                <label style="display:flex; align-items:center; gap:8px; font-size:0.875rem; font-weight:500;">
+                    <input type="checkbox" id="porosity-auto-threshold" checked>
+                    Auto Threshold
+                </label>
+                <div>
+                    <label style="display:block; margin-bottom:6px; font-size:0.8125rem; font-weight:500;">Threshold</label>
+                    <input type="number" id="porosity-threshold" min="0" max="255" step="1" disabled
+                        style="width:100%; padding:9px 10px; border:1px solid var(--border-color); border-radius:6px;">
+                </div>
+                <div>
+                    <label style="display:block; margin-bottom:6px; font-size:0.8125rem; font-weight:500;">Min Pore Area</label>
+                    <input type="number" id="porosity-min-pore-area" min="1" step="1" value="20"
+                        style="width:100%; padding:9px 10px; border:1px solid var(--border-color); border-radius:6px;">
+                </div>
+                <div>
+                    <div style="font-size:0.8125rem; font-weight:500; margin-bottom:6px;">ROI</div>
+                    <div id="porosity-roi-summary" style="padding:10px 12px; border:1px solid #DBEAFE; background-color:#F8FBFF; border-radius:8px; font-size:0.8125rem; color:var(--text-main);">
+                        Full image will be analyzed.
+                    </div>
+                    <details style="margin-top:8px;">
+                        <summary style="cursor:pointer; font-size:0.75rem; color:#6B7280;">Advanced ROI coordinates</summary>
+                        <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:8px; margin-top:8px;">
+                            <input type="number" id="porosity-roi-x" min="0" step="1" placeholder="X" style="padding:9px 10px; border:1px solid var(--border-color); border-radius:6px;">
+                            <input type="number" id="porosity-roi-y" min="0" step="1" placeholder="Y" style="padding:9px 10px; border:1px solid var(--border-color); border-radius:6px;">
+                            <input type="number" id="porosity-roi-width" min="0" step="1" placeholder="Width" style="padding:9px 10px; border:1px solid var(--border-color); border-radius:6px;">
+                            <input type="number" id="porosity-roi-height" min="0" step="1" placeholder="Height" style="padding:9px 10px; border:1px solid var(--border-color); border-radius:6px;">
+                        </div>
+                    </details>
+                </div>
+                <div id="porosity-modal-result" style="border:1px solid #DBEAFE; background-color:#F8FBFF; border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:6px; font-size:0.8125rem;">
+                    <div style="font-weight:600; color:#1D4ED8;">Saved Result</div>
+                    <div id="porosity-modal-result-body" style="color:var(--text-main);">No saved porosity result yet.</div>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:auto;">
+                    <button type="button" id="porosity-modal-cancel" style="padding:10px 16px; border:1px solid var(--border-color); border-radius:6px; background:none; cursor:pointer;">Close</button>
+                    <button type="button" id="porosity-run-btn" class="btn-primary" style="padding:10px 18px;">Analyze & Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 {% endblock %}
 
@@ -404,12 +589,373 @@
         });
 
         window.RndUpload.bindDropZone({
-            zoneId: 'image-drop-zone',
-            inputId: 'image_files_input',
-            descContainerId: 'image-desc-container',
-            descInputName: 'image_descs[]',
-            placeholderPrefix: 'Caption for',
-            backgroundColor: '#F8FAFC'
+            zoneId: 'porosity-image-drop-zone',
+            inputId: 'porosity_image_files_input',
+            descContainerId: 'porosity-image-desc-container',
+            descInputName: 'porosity_image_descs[]',
+            placeholderPrefix: 'Description for',
+            backgroundColor: '#F8FBFF'
+        });
+
+        window.RndUpload.bindDropZone({
+            zoneId: 'general-image-drop-zone',
+            inputId: 'general_image_files_input',
+            descContainerId: 'general-image-desc-container',
+            descInputName: 'general_image_descs[]',
+            placeholderPrefix: 'Description for',
+            backgroundColor: '#FAFAFA'
+        });
+
+        const porosityModal = document.getElementById('porosity-modal');
+        const porosityImageIdInput = document.getElementById('porosity-image-id');
+        const porosityModalImage = document.getElementById('porosity-modal-image');
+        const porosityImageStage = document.getElementById('porosity-image-stage');
+        const porosityRoiBox = document.getElementById('porosity-roi-box');
+        const porosityAutoThreshold = document.getElementById('porosity-auto-threshold');
+        const porosityThreshold = document.getElementById('porosity-threshold');
+        const porosityMinPoreArea = document.getElementById('porosity-min-pore-area');
+        const porosityRoiX = document.getElementById('porosity-roi-x');
+        const porosityRoiY = document.getElementById('porosity-roi-y');
+        const porosityRoiWidth = document.getElementById('porosity-roi-width');
+        const porosityRoiHeight = document.getElementById('porosity-roi-height');
+        const porosityRoiSummary = document.getElementById('porosity-roi-summary');
+        const porosityRoiFullBtn = document.getElementById('porosity-roi-full-btn');
+        const porosityRoiCenterBtn = document.getElementById('porosity-roi-center-btn');
+        const porosityRoiClearBtn = document.getElementById('porosity-roi-clear-btn');
+        const porosityResultBody = document.getElementById('porosity-modal-result-body');
+        const porosityRunBtn = document.getElementById('porosity-run-btn');
+        const porosityOverlayWrap = document.getElementById('porosity-modal-overlay-wrap');
+        const porosityOverlayLink = document.getElementById('porosity-modal-overlay-link');
+        let porosityDisplayMetrics = null;
+        let porosityActiveRoi = null;
+        let isSelectingRoi = false;
+        let roiDragStart = null;
+
+        function updatePorosityThresholdState() {
+            porosityThreshold.disabled = porosityAutoThreshold.checked;
+        }
+
+        function getPorosityImageMetrics() {
+            const rect = porosityModalImage.getBoundingClientRect();
+            const naturalWidth = porosityModalImage.naturalWidth || 0;
+            const naturalHeight = porosityModalImage.naturalHeight || 0;
+            if (!naturalWidth || !naturalHeight || !rect.width || !rect.height) {
+                return null;
+            }
+
+            const scale = Math.min(rect.width / naturalWidth, rect.height / naturalHeight);
+            const renderedWidth = naturalWidth * scale;
+            const renderedHeight = naturalHeight * scale;
+            const offsetLeft = (rect.width - renderedWidth) / 2;
+            const offsetTop = (rect.height - renderedHeight) / 2;
+            return {
+                naturalWidth,
+                naturalHeight,
+                renderedWidth,
+                renderedHeight,
+                offsetLeft,
+                offsetTop,
+                scale,
+            };
+        }
+
+        function syncRoiInputsFromState() {
+            porosityRoiX.value = porosityActiveRoi ? porosityActiveRoi.x : '';
+            porosityRoiY.value = porosityActiveRoi ? porosityActiveRoi.y : '';
+            porosityRoiWidth.value = porosityActiveRoi ? porosityActiveRoi.width : '';
+            porosityRoiHeight.value = porosityActiveRoi ? porosityActiveRoi.height : '';
+        }
+
+        function updateRoiSummary() {
+            if (!porosityActiveRoi) {
+                porosityRoiSummary.textContent = 'Full image will be analyzed.';
+                return;
+            }
+            porosityRoiSummary.textContent = `Selected ROI: x ${porosityActiveRoi.x}, y ${porosityActiveRoi.y}, width ${porosityActiveRoi.width}, height ${porosityActiveRoi.height}`;
+        }
+
+        function drawPorosityRoiBox() {
+            if (!porosityDisplayMetrics || !porosityActiveRoi || porosityActiveRoi.width <= 0 || porosityActiveRoi.height <= 0) {
+                porosityRoiBox.style.display = 'none';
+                return;
+            }
+            porosityRoiBox.style.display = 'block';
+            porosityRoiBox.style.left = `${porosityDisplayMetrics.offsetLeft + (porosityActiveRoi.x * porosityDisplayMetrics.scale)}px`;
+            porosityRoiBox.style.top = `${porosityDisplayMetrics.offsetTop + (porosityActiveRoi.y * porosityDisplayMetrics.scale)}px`;
+            porosityRoiBox.style.width = `${porosityActiveRoi.width * porosityDisplayMetrics.scale}px`;
+            porosityRoiBox.style.height = `${porosityActiveRoi.height * porosityDisplayMetrics.scale}px`;
+        }
+
+        function setPorosityRoi(roi) {
+            if (!roi || roi.width <= 0 || roi.height <= 0) {
+                porosityActiveRoi = null;
+            } else {
+                porosityActiveRoi = {
+                    x: Math.max(0, Math.round(roi.x)),
+                    y: Math.max(0, Math.round(roi.y)),
+                    width: Math.max(1, Math.round(roi.width)),
+                    height: Math.max(1, Math.round(roi.height)),
+                };
+            }
+            syncRoiInputsFromState();
+            updateRoiSummary();
+            drawPorosityRoiBox();
+        }
+
+        function getImageRelativePoint(clientX, clientY) {
+            if (!porosityDisplayMetrics) return null;
+            const rect = porosityModalImage.getBoundingClientRect();
+            const localX = clientX - rect.left;
+            const localY = clientY - rect.top;
+            const boundedX = Math.min(Math.max(localX, porosityDisplayMetrics.offsetLeft), porosityDisplayMetrics.offsetLeft + porosityDisplayMetrics.renderedWidth);
+            const boundedY = Math.min(Math.max(localY, porosityDisplayMetrics.offsetTop), porosityDisplayMetrics.offsetTop + porosityDisplayMetrics.renderedHeight);
+            return {
+                x: boundedX,
+                y: boundedY,
+            };
+        }
+
+        function applyDraggedRoi(startPoint, currentPoint) {
+            if (!porosityDisplayMetrics || !startPoint || !currentPoint) return;
+            const left = Math.min(startPoint.x, currentPoint.x);
+            const top = Math.min(startPoint.y, currentPoint.y);
+            const right = Math.max(startPoint.x, currentPoint.x);
+            const bottom = Math.max(startPoint.y, currentPoint.y);
+            const width = right - left;
+            const height = bottom - top;
+            if (width < 4 || height < 4) {
+                setPorosityRoi(null);
+                return;
+            }
+            setPorosityRoi({
+                x: (left - porosityDisplayMetrics.offsetLeft) / porosityDisplayMetrics.scale,
+                y: (top - porosityDisplayMetrics.offsetTop) / porosityDisplayMetrics.scale,
+                width: width / porosityDisplayMetrics.scale,
+                height: height / porosityDisplayMetrics.scale,
+            });
+        }
+
+        function setPorosityResult(imageData) {
+            if (!imageData || imageData.porosity_percent === null || imageData.porosity_percent === undefined) {
+                porosityResultBody.textContent = 'No saved porosity result yet.';
+                porosityOverlayWrap.style.display = 'none';
+                return;
+            }
+            porosityResultBody.innerHTML = `
+                <div>Porosity: <strong>${Number(imageData.porosity_percent).toFixed(2)}%</strong></div>
+                <div>Pore Count: <strong>${imageData.pore_count ?? '-'}</strong></div>
+                <div>Mean Pore Area: <strong>${Number(imageData.mean_pore_area_px || 0).toFixed(2)} px</strong></div>
+                <div>Threshold: <strong>${Number(imageData.porosity_threshold_value || 0).toFixed(1)}</strong></div>
+            `;
+            if (imageData.porosity_overlay_url) {
+                porosityOverlayLink.href = imageData.porosity_overlay_url;
+                porosityOverlayWrap.style.display = 'block';
+            } else {
+                porosityOverlayWrap.style.display = 'none';
+            }
+        }
+
+        function updatePorosityCard(imageData) {
+            const card = document.getElementById(`porosity-image-card-${imageData.id}`);
+            if (!card) return;
+            const resultWrap = document.getElementById(`porosity-result-${imageData.id}`);
+            if (resultWrap) {
+                resultWrap.innerHTML = `
+                    <span style="background-color: #DCFCE7; color: #166534; padding: 4px 8px; border-radius: 999px;">Porosity ${Number(imageData.porosity_percent || 0).toFixed(2)}%</span>
+                    <span style="background-color: #E0F2FE; color: #0369A1; padding: 4px 8px; border-radius: 999px;">Pores ${imageData.pore_count ?? '-'}</span>
+                    ${imageData.porosity_overlay_url ? `<a href="${imageData.porosity_overlay_url}" target="_blank" style="background-color: #EEF2FF; color: #4338CA; padding: 4px 8px; border-radius: 999px; text-decoration: none;">Overlay</a>` : ''}
+                `;
+            }
+            const analyzeBtn = card.querySelector('.porosity-analyze-btn');
+            if (analyzeBtn) {
+                analyzeBtn.textContent = 'Re-analyze';
+                analyzeBtn.dataset.porosityPercent = imageData.porosity_percent ?? '';
+                analyzeBtn.dataset.poreCount = imageData.pore_count ?? '';
+                analyzeBtn.dataset.meanPoreArea = imageData.mean_pore_area_px ?? '';
+                analyzeBtn.dataset.overlayUrl = imageData.porosity_overlay_url ?? '';
+                analyzeBtn.dataset.thresholdMode = imageData.porosity_threshold_mode ?? 'auto';
+                analyzeBtn.dataset.threshold = imageData.porosity_threshold_value ?? '';
+                analyzeBtn.dataset.minPoreArea = imageData.porosity_min_pore_area ?? '20';
+                analyzeBtn.dataset.roiX = imageData.porosity_roi_x ?? '';
+                analyzeBtn.dataset.roiY = imageData.porosity_roi_y ?? '';
+                analyzeBtn.dataset.roiWidth = imageData.porosity_roi_width ?? '';
+                analyzeBtn.dataset.roiHeight = imageData.porosity_roi_height ?? '';
+            }
+        }
+
+        function openPorosityModal(button) {
+            porosityImageIdInput.value = button.dataset.imageId;
+            porosityModalImage.src = button.dataset.imageUrl;
+            porosityAutoThreshold.checked = (button.dataset.thresholdMode || 'auto') !== 'manual';
+            porosityThreshold.value = button.dataset.threshold || '';
+            porosityMinPoreArea.value = button.dataset.minPoreArea || '20';
+            const roiX = button.dataset.roiX || '';
+            const roiY = button.dataset.roiY || '';
+            const roiWidth = button.dataset.roiWidth || '';
+            const roiHeight = button.dataset.roiHeight || '';
+            if (roiX !== '' && roiY !== '' && roiWidth !== '' && roiHeight !== '') {
+                setPorosityRoi({
+                    x: Number(roiX),
+                    y: Number(roiY),
+                    width: Number(roiWidth),
+                    height: Number(roiHeight),
+                });
+            } else {
+                setPorosityRoi(null);
+            }
+            updatePorosityThresholdState();
+            setPorosityResult({
+                porosity_percent: button.dataset.porosityPercent === '' ? null : button.dataset.porosityPercent,
+                pore_count: button.dataset.poreCount === '' ? null : button.dataset.poreCount,
+                mean_pore_area_px: button.dataset.meanPoreArea === '' ? null : button.dataset.meanPoreArea,
+                porosity_threshold_value: button.dataset.threshold === '' ? null : button.dataset.threshold,
+                porosity_overlay_url: button.dataset.overlayUrl || ''
+            });
+            porosityModal.style.display = 'flex';
+        }
+
+        document.querySelectorAll('.porosity-analyze-btn').forEach(function (button) {
+            button.addEventListener('click', function () {
+                openPorosityModal(this);
+            });
+        });
+
+        function closePorosityModal() {
+            porosityModal.style.display = 'none';
+            isSelectingRoi = false;
+            roiDragStart = null;
+        }
+
+        document.getElementById('porosity-modal-close').addEventListener('click', closePorosityModal);
+        document.getElementById('porosity-modal-cancel').addEventListener('click', closePorosityModal);
+        porosityModal.addEventListener('click', function (event) {
+            if (event.target === porosityModal) closePorosityModal();
+        });
+        porosityAutoThreshold.addEventListener('change', updatePorosityThresholdState);
+        updatePorosityThresholdState();
+
+        porosityModalImage.addEventListener('load', function () {
+            porosityDisplayMetrics = getPorosityImageMetrics();
+            drawPorosityRoiBox();
+        });
+
+        window.addEventListener('resize', function () {
+            if (porosityModal.style.display === 'flex') {
+                porosityDisplayMetrics = getPorosityImageMetrics();
+                drawPorosityRoiBox();
+            }
+        });
+
+        porosityImageStage.addEventListener('mousedown', function (event) {
+            if (event.button !== 0) return;
+            porosityDisplayMetrics = getPorosityImageMetrics();
+            const point = getImageRelativePoint(event.clientX, event.clientY);
+            if (!porosityDisplayMetrics || !point) return;
+            isSelectingRoi = true;
+            roiDragStart = point;
+            event.preventDefault();
+        });
+
+        window.addEventListener('mousemove', function (event) {
+            if (!isSelectingRoi || !roiDragStart) return;
+            const point = getImageRelativePoint(event.clientX, event.clientY);
+            if (!point) return;
+            applyDraggedRoi(roiDragStart, point);
+        });
+
+        window.addEventListener('mouseup', function (event) {
+            if (!isSelectingRoi || !roiDragStart) return;
+            const point = getImageRelativePoint(event.clientX, event.clientY);
+            if (point) applyDraggedRoi(roiDragStart, point);
+            isSelectingRoi = false;
+            roiDragStart = null;
+        });
+
+        porosityRoiFullBtn.addEventListener('click', function () {
+            porosityDisplayMetrics = getPorosityImageMetrics();
+            if (!porosityDisplayMetrics) return;
+            setPorosityRoi({
+                x: 0,
+                y: 0,
+                width: porosityDisplayMetrics.naturalWidth,
+                height: porosityDisplayMetrics.naturalHeight,
+            });
+        });
+
+        porosityRoiCenterBtn.addEventListener('click', function () {
+            porosityDisplayMetrics = getPorosityImageMetrics();
+            if (!porosityDisplayMetrics) return;
+            const width = porosityDisplayMetrics.naturalWidth * 0.5;
+            const height = porosityDisplayMetrics.naturalHeight * 0.5;
+            setPorosityRoi({
+                x: (porosityDisplayMetrics.naturalWidth - width) / 2,
+                y: (porosityDisplayMetrics.naturalHeight - height) / 2,
+                width: width,
+                height: height,
+            });
+        });
+
+        porosityRoiClearBtn.addEventListener('click', function () {
+            setPorosityRoi(null);
+        });
+
+        [porosityRoiX, porosityRoiY, porosityRoiWidth, porosityRoiHeight].forEach(function (input) {
+            input.addEventListener('input', function () {
+                const x = Number(porosityRoiX.value || 0);
+                const y = Number(porosityRoiY.value || 0);
+                const width = Number(porosityRoiWidth.value || 0);
+                const height = Number(porosityRoiHeight.value || 0);
+                if (!width || !height) {
+                    setPorosityRoi(null);
+                    return;
+                }
+                setPorosityRoi({ x, y, width, height });
+            });
+        });
+
+        porosityRunBtn.addEventListener('click', async function () {
+            const imageId = porosityImageIdInput.value;
+            if (!imageId) return;
+            const roi = porosityActiveRoi ? {
+                x: String(porosityActiveRoi.x),
+                y: String(porosityActiveRoi.y),
+                width: String(porosityActiveRoi.width),
+                height: String(porosityActiveRoi.height)
+            } : {
+                x: '',
+                y: '',
+                width: '',
+                height: ''
+            };
+            const payload = {
+                auto_threshold: porosityAutoThreshold.checked,
+                threshold_value: porosityAutoThreshold.checked ? null : porosityThreshold.value.trim(),
+                min_pore_area: porosityMinPoreArea.value.trim() || '20',
+                roi: roi
+            };
+            this.disabled = true;
+            this.textContent = 'Analyzing...';
+            try {
+                const response = await fetch(`/experiments/images/${imageId}/analyze-porosity/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': '{{ csrf_token }}'
+                    },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                if (!response.ok || result.status !== 'success') {
+                    alert(result.message || 'Porosity analysis failed.');
+                } else {
+                    setPorosityResult(result.image);
+                    updatePorosityCard(result.image);
+                }
+            } catch (error) {
+                alert('Porosity analysis failed.');
+            }
+            this.disabled = false;
+            this.textContent = 'Analyze & Save';
         });
     });
 </script>

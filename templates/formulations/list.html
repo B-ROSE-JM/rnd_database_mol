@@ -39,12 +39,22 @@
         <button type="button" id="columns-toggle-btn" class="btn-secondary">
             <i class="fas fa-table-columns" style="margin-right: 8px;"></i> Columns
         </button>
+        <button type="button" id="export-all-btn" class="btn-secondary">
+            <i class="fas fa-file-export" style="margin-right: 8px;"></i> Export All
+        </button>
+        <button type="button" id="export-selected-btn" class="btn-success" disabled style="opacity: 0.5;">
+            <i class="fas fa-file-excel" style="margin-right: 8px;"></i> Export Selected
+        </button>
     </div>
     <table id="data-table" style="width: 100%; border-collapse: collapse; text-align: left;">
         <thead style="background-color: #F9FAFB; color: var(--text-muted); font-size: 0.875rem; border-bottom: 1px solid var(--border-color);">
             <tr>
+                <th style="padding: 12px 16px; width: 40px; text-align: center;" data-filter="none" data-column-locked="true" data-col-key="select" data-col-label="Select">
+                    <input type="checkbox" id="select-all" style="cursor: pointer;">
+                </th>
                 <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="name" data-col-label="Name">Name</th>
                 <th style="padding: 12px 16px; font-weight: 500; width: 30%;" data-filter="text" data-col-key="ingredients" data-col-label="Ingredients">Ingredients</th>
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="num" data-col-key="mm_ratio" data-col-label="MM Ratio (%)">MM Ratio (%)</th>
                 <th style="padding: 12px 16px; font-weight: 500;" data-filter="num" data-col-key="estimated_cost" data-col-label="Est. Cost ($/kg)">Est. Cost ($/kg)</th>
                 {% for key in condition_keys %}
                 <th style="padding: 12px 16px; font-weight: 500;" data-filter="num" data-col-key="condition_{{ key|slugify }}" data-col-label="{{ key|title }}">
@@ -54,12 +64,12 @@
                 <th style="padding: 12px 16px; font-weight: 500; text-align: right;" data-filter="none" data-column-locked="true" data-col-key="action" data-col-label="Action">Action</th>
             </tr>
             <tr class="filter-row-text" style="display: none; background-color: #F3F4F6;">
-                <th></th><th></th><th></th>
+                <th></th><th></th><th></th><th></th><th></th>
                 {% for key in condition_keys %}<th></th>{% endfor %}
                 <th></th>
             </tr>
             <tr class="filter-row-range" style="display: none; background-color: #F3F4F6;">
-                <th></th><th></th><th></th>
+                <th></th><th></th><th></th><th></th><th></th>
                 {% for key in condition_keys %}<th></th>{% endfor %}
                 <th></th>
             </tr>
@@ -67,6 +77,9 @@
         <tbody>
             {% for form in formulations %}
             <tr style="border-bottom: 1px solid var(--border-color);">
+                <td style="padding: 14px 16px; text-align: center;">
+                    <input type="checkbox" class="formulation-checkbox" value="{{ form.id }}" style="cursor: pointer;">
+                </td>
                 <td style="padding: 14px 16px; font-weight: 600; color: var(--primary-color);">{{ form.name }}</td>
                 <td style="padding: 14px 16px;">
                     <div style="display: flex; flex-wrap: wrap; gap: 6px;">
@@ -78,6 +91,9 @@
                         <span style="color: var(--text-muted); font-size: 0.875rem;">None</span>
                         {% endfor %}
                     </div>
+                </td>
+                <td style="padding: 14px 16px; font-weight: 600; color: #B45309;">
+                    {% if form.mm_weight_ratio_percent is not None %}{{ form.mm_weight_ratio_percent|floatformat:2 }}%{% else %}-{% endif %}
                 </td>
                 <td style="padding: 14px 16px; font-weight: 600; color: #059669;">
                     {% if form.estimated_cost_per_kg %}${{ form.estimated_cost_per_kg|floatformat:2 }}{% else %}-{% endif %}
@@ -112,10 +128,42 @@ document.addEventListener('DOMContentLoaded', function () {
         triggerId: 'columns-toggle-btn',
         storageKey: 'columns_formulations_list',
         presets: [
-            { label: 'Core', columns: ['name', 'ingredients', 'estimated_cost'] },
-            { label: 'Technical', columns: ['name', 'ingredients', 'estimated_cost'], prefixes: ['condition_'] },
+            { label: 'Core', columns: ['name', 'ingredients', 'mm_ratio', 'estimated_cost'] },
+            { label: 'Technical', columns: ['name', 'ingredients', 'mm_ratio', 'estimated_cost'], prefixes: ['condition_'] },
             { label: 'All', key: '__all__' }
         ]
+    });
+
+    const exportAllButton = document.getElementById('export-all-btn');
+    const exportSelectedButton = document.getElementById('export-selected-btn');
+    const selectionApi = window.RndTable.initCheckboxSelection({
+        tableId: 'data-table',
+        selectAllId: 'select-all',
+        rowCheckboxSelector: '.formulation-checkbox',
+        onChange: function (checkboxes) {
+            const checkedCount = checkboxes.filter(function (checkbox) { return checkbox.checked; }).length;
+            exportSelectedButton.disabled = checkedCount < 1;
+            exportSelectedButton.style.opacity = checkedCount >= 1 ? '1' : '0.5';
+        }
+    });
+
+    function buildExportUrl(selectedOnly) {
+        const url = new URL("{% url 'formulations:export' %}", window.location.origin);
+        if (selectedOnly) {
+            selectionApi.getCheckedValues().forEach(function (value) {
+                url.searchParams.append('formulation_ids', value);
+            });
+        }
+        return url.toString();
+    }
+
+    exportAllButton.addEventListener('click', function () {
+        window.location.href = buildExportUrl(false);
+    });
+
+    exportSelectedButton.addEventListener('click', function () {
+        if (exportSelectedButton.disabled) return;
+        window.location.href = buildExportUrl(true);
     });
 });
 </script>

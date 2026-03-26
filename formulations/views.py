@@ -1,11 +1,13 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.utils import timezone
+from django.http import HttpResponse
 import json
 from .models import Formulation, FormulationIngredient
 from materials.models import Material
 from om.models import OrganicMaterial
 from mm.models import MetalMaterial
+from rnd_platform.xlsx_export import build_xlsx_bytes
 
 
 def _normalize_short_date(raw_value):
@@ -158,6 +160,79 @@ def _serialize_formulation_payload(formulation):
     }
     return json.dumps(payload)
 
+
+def _get_formulation_export_queryset(formulation_ids):
+    queryset = Formulation.objects.prefetch_related('ingredients__material').all().order_by('-created_at')
+    if formulation_ids:
+        queryset = queryset.filter(id__in=formulation_ids)
+    return queryset
+
+
+def _build_formulation_export_rows(formulations):
+    condition_keys = sorted({
+        key
+        for formulation in formulations
+        for key in ((formulation.conditions or {}).keys() if isinstance(formulation.conditions, dict) else [])
+    })
+    header = [
+        'formulation_id',
+        'name',
+        'manufacture_date',
+        'description',
+        'memo',
+        'ingredient_count',
+        'ingredient_summary',
+        'mm_ratio_percent',
+        'estimated_cost_per_kg',
+        'created_at',
+        'updated_at',
+    ] + ['condition__{}'.format(key) for key in condition_keys]
+    rows = [header]
+    for formulation in formulations:
+        rows.append([
+            formulation.id,
+            formulation.name,
+            formulation.manufacture_date,
+            formulation.description,
+            formulation.memo,
+            formulation.ingredients.count(),
+            '; '.join([
+                '{} {}{}'.format(ingredient.material.name, ingredient.ratio_or_amount, (' ' + ingredient.unit) if ingredient.unit else '').strip()
+                for ingredient in formulation.ingredients.all() if ingredient.material_id
+            ]),
+            formulation.mm_weight_ratio_percent,
+            formulation.estimated_cost_per_kg,
+            formulation.created_at.strftime('%Y-%m-%d %H:%M:%S'),
+            formulation.updated_at.strftime('%Y-%m-%d %H:%M:%S'),
+        ] + [
+            (formulation.conditions or {}).get(key, '') if isinstance(formulation.conditions, dict) else ''
+            for key in condition_keys
+        ])
+    return rows
+
+
+def _build_formulation_ingredient_sheet(formulations):
+    rows = [[
+        'formulation_id', 'formulation_name', 'material_id', 'material_name',
+        'material_type', 'source_abbr', 'ratio_or_amount', 'unit',
+    ]]
+    for formulation in formulations:
+        for ingredient in formulation.ingredients.all():
+            if not ingredient.material_id:
+                continue
+            custom_attributes = ingredient.material.custom_attributes if isinstance(ingredient.material.custom_attributes, dict) else {}
+            rows.append([
+                formulation.id,
+                formulation.name,
+                ingredient.material_id,
+                ingredient.material.name,
+                ingredient.material.material_type,
+                custom_attributes.get('_source_abbr', 'RM'),
+                ingredient.ratio_or_amount,
+                ingredient.unit,
+            ])
+    return rows
+
 def formulation_list(request):
     formulations = Formulation.objects.prefetch_related('ingredients__material').all().order_by('-created_at')
     
@@ -228,15 +303,14 @@ def formulation_add(request):
         # Handle hierarchical ingredients list
         material_ids = request.POST.getlist('materials[]')
         ratios = request.POST.getlist('ratios[]')
-        units = request.POST.getlist('units[]')
         
-        for mat_id, ratio, unit in zip(material_ids, ratios, units):
+        for mat_id, ratio in zip(material_ids, ratios):
             if mat_id and ratio:
                 FormulationIngredient.objects.create(
                     formulation=formulation,
                     material_id=mat_id,
                     ratio_or_amount=float(ratio),
-                    unit=unit
+                    unit='g'
                 )
                 
         messages.success(request, 'Formulation successfully created.')
@@ -325,15 +399,14 @@ def formulation_edit(request, pk):
         
         material_ids = request.POST.getlist('materials[]')
         ratios = request.POST.getlist('ratios[]')
-        units = request.POST.getlist('units[]')
         
-        for mat_id, ratio, unit in zip(material_ids, ratios, units):
+        for mat_id, ratio in zip(material_ids, ratios):
             if mat_id and ratio:
                 FormulationIngredient.objects.create(
                     formulation=formulation,
                     material_id=mat_id,
                     ratio_or_amount=float(ratio),
-                    unit=unit
+                    unit='g'
                 )
                 
         messages.success(request, 'Formulation successfully updated.')
@@ -384,3 +457,23 @@ def formulation_delete(request, pk):
     formulation.delete()
     messages.success(request, 'Formulation deleted successfully.')
     return redirect('formulations:list')
+
+
+def formulation_export(request):
+    formulation_ids = request.GET.getlist('formulation_ids')
+    formulations = list(_get_formulation_export_queryset(formulation_ids))
+    if not formulations:
+        messages.warning(request, 'No formulations available for export.')
+        return redirect('formulations:list')
+
+    sheets = [
+        ('Formulations', _build_formulation_export_rows(formulations)),
+        ('Formulation_Ingredients', _build_formulation_ingredient_sheet(formulations)),
+    ]
+    filename = 'formulations_{}.xlsx'.format(timezone.now().strftime('%Y%m%d_%H%M%S'))
+    response = HttpResponse(
+        build_xlsx_bytes(sheets),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    )
+    response['Content-Disposition'] = 'attachment; filename="{}"'.format(filename)
+    return response

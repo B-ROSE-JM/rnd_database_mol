@@ -10,6 +10,7 @@ from django.dispatch import receiver
 class OrganicMaterial(models.Model):
     name = models.CharField(max_length=255)
     material_type = models.CharField(max_length=100)
+    smiles = models.CharField(max_length=1000, blank=True, default='')
     cost_per_kg = models.FloatField(null=True, blank=True)
     is_commercial = models.BooleanField(default=False)
     

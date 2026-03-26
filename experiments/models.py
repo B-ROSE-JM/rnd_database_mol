@@ -27,10 +27,33 @@ class Experiment(models.Model):
 
 
 class ExperimentImage(models.Model):
+    CATEGORY_POROSITY = 'porosity'
+    CATEGORY_GENERAL = 'general'
+    CATEGORY_CHOICES = [
+        (CATEGORY_POROSITY, 'Porosity'),
+        (CATEGORY_GENERAL, 'General'),
+    ]
+
     experiment = models.ForeignKey(Experiment, on_delete=models.CASCADE, related_name='images')
     image = models.ImageField(upload_to='experiments/images/')
     description = models.CharField(max_length=255, blank=True, help_text="Optional caption or description for the image")
+    image_category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default=CATEGORY_GENERAL)
     is_representative = models.BooleanField(default=False, help_text="Mark as a representative image for comparisons")
+    porosity_percent = models.FloatField(null=True, blank=True)
+    pore_count = models.IntegerField(null=True, blank=True)
+    mean_pore_area_px = models.FloatField(null=True, blank=True)
+    median_pore_area_px = models.FloatField(null=True, blank=True)
+    max_pore_area_px = models.FloatField(null=True, blank=True)
+    mean_equivalent_diameter_px = models.FloatField(null=True, blank=True)
+    porosity_threshold_mode = models.CharField(max_length=10, default='auto')
+    porosity_threshold_value = models.FloatField(null=True, blank=True)
+    porosity_min_pore_area = models.IntegerField(null=True, blank=True)
+    porosity_roi_x = models.IntegerField(null=True, blank=True)
+    porosity_roi_y = models.IntegerField(null=True, blank=True)
+    porosity_roi_width = models.IntegerField(null=True, blank=True)
+    porosity_roi_height = models.IntegerField(null=True, blank=True)
+    porosity_overlay = models.ImageField(upload_to='experiments/porosity/', null=True, blank=True)
+    porosity_analyzed_at = models.DateTimeField(null=True, blank=True)
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

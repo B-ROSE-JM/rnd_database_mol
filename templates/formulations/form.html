@@ -60,6 +60,13 @@
                 </button>
             </div>
 
+            <div style="margin-bottom: 16px; padding: 12px 14px; border: 1px solid #FCD34D; border-radius: 8px; background-color: #FFFBEB;">
+                <div style="font-size: 0.75rem; color: #92400E; margin-bottom: 4px; font-weight: 600;">Auto Calculated</div>
+                <div id="mm-ratio-summary" style="font-size: 0.875rem; color: #78350F;">
+                    MM ratio vs (MM + OM): <strong>{% if formulation and formulation.mm_weight_ratio_percent is not None %}{{ formulation.mm_weight_ratio_percent|floatformat:2 }}%{% else %}-{% endif %}</strong>
+                </div>
+            </div>
+
             <div id="ingredients-container">
                 {% if formulation %}
                 {% for ing in ingredients_data %}
@@ -80,8 +87,8 @@
                             style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
                     </div>
                     <div style="flex: 1;">
-                        <input type="text" name="units[]" value="{{ ing.unit }}" placeholder="Unit (g, %, ml)" required
-                            style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
+                        <input type="hidden" name="units[]" value="g">
+                        <div style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: #F3F4F6; color: #4B5563; text-align: center; font-weight: 600;">g</div>
                     </div>
                     <button type="button" class="remove-btn"
                         style="background: none; border: none; color: #EF4444; cursor: pointer; padding: 4px 8px; font-weight: bold; font-size: 1.2rem;">&times;</button>
@@ -160,6 +167,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const condEmptyState = document.getElementById('cond-empty-state');
     const addCondBtn = document.getElementById('addCondBtn');
     const favoriteStorageKey = 'favorite_formulation_materials';
+    const mmRatioSummary = document.getElementById('mm-ratio-summary');
     let matCount = 0;
     let condCount = condContainer.querySelectorAll('.field-group').length;
 
@@ -217,6 +225,30 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    function updateMmRatioSummary() {
+        let mmWeight = 0;
+        let omWeight = 0;
+        document.querySelectorAll('#ingredients-container .field-group').forEach(function (group) {
+            const selectElement = group.querySelector('.material-select');
+            const ratioInput = group.querySelector('input[name="ratios[]"]');
+            if (!selectElement || !ratioInput) return;
+            const selectedOption = selectElement.options[selectElement.selectedIndex];
+            if (!selectedOption || !selectedOption.value) return;
+            const ratioValue = Number(ratioInput.value);
+            if (!Number.isFinite(ratioValue)) return;
+            const sourceAbbr = selectedOption.dataset.sourceAbbr || '';
+            if (sourceAbbr === 'MM') mmWeight += ratioValue;
+            else if (sourceAbbr === 'OM') omWeight += ratioValue;
+        });
+        const denominator = mmWeight + omWeight;
+        if (!denominator) {
+            mmRatioSummary.innerHTML = 'MM ratio vs (MM + OM): <strong>-</strong>';
+            return;
+        }
+        const ratio = ((mmWeight / denominator) * 100).toFixed(2);
+        mmRatioSummary.innerHTML = 'MM ratio vs (MM + OM): <strong>' + ratio + '%</strong>';
+    }
+
     function enhanceMaterialGroup(fieldGroup) {
         const selectElement = fieldGroup.querySelector('.material-select');
         const favoriteButton = fieldGroup.querySelector('.material-favorite-btn');
@@ -227,6 +259,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         selectElement.addEventListener('change', function () {
             syncFavoriteButton(selectElement, favoriteButton);
+            updateMmRatioSummary();
         });
 
         favoriteButton.addEventListener('click', function () {
@@ -265,7 +298,8 @@ document.addEventListener('DOMContentLoaded', function () {
                 <input type="number" step="any" name="ratios[]" placeholder="Amount/Ratio" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
             </div>
             <div style="flex: 1;">
-                <input type="text" name="units[]" placeholder="Unit (g, %, ml)" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
+                <input type="hidden" name="units[]" value="g">
+                <div style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: #F3F4F6; color: #4B5563; text-align: center; font-weight: 600;">g</div>
             </div>
             <button type="button" class="remove-btn" style="background: none; border: none; color: #EF4444; cursor: pointer; padding: 4px 8px; font-weight: bold; font-size: 1.2rem;">&times;</button>
         `;
@@ -277,15 +311,20 @@ document.addEventListener('DOMContentLoaded', function () {
         if (item) {
             fieldGroup.querySelector('.material-select').value = item.material_id || '';
             fieldGroup.querySelector('input[name="ratios[]"]').value = item.ratio || '';
-            fieldGroup.querySelector('input[name="units[]"]').value = item.unit || '';
             syncFavoriteButton(fieldGroup.querySelector('.material-select'), fieldGroup.querySelector('.material-favorite-btn'));
         }
+
+        const ratioInput = fieldGroup.querySelector('input[name="ratios[]"]');
+        ratioInput.addEventListener('input', updateMmRatioSummary);
 
         fieldGroup.querySelector('.remove-btn').addEventListener('click', function () {
             matContainer.removeChild(fieldGroup);
             matCount--;
             if (matCount === 0) matEmptyState.style.display = 'block';
+            updateMmRatioSummary();
         });
+
+        updateMmRatioSummary();
     }
 
     function appendConditionRow(item) {
@@ -344,8 +383,11 @@ document.addEventListener('DOMContentLoaded', function () {
             matContainer.removeChild(fieldGroup);
             matCount--;
             if (matCount === 0) matEmptyState.style.display = 'block';
+            updateMmRatioSummary();
         });
         matCount++;
+        const ratioInput = fieldGroup.querySelector('input[name="ratios[]"]');
+        if (ratioInput) ratioInput.addEventListener('input', updateMmRatioSummary);
     });
 
     condContainer.querySelectorAll('.field-group').forEach(function (group) {
@@ -377,6 +419,7 @@ document.addEventListener('DOMContentLoaded', function () {
             matCount = 0;
             matEmptyState.style.display = 'block';
             (previousFormulation.ingredients || []).forEach(function (item) { appendMaterialRow(item); });
+            updateMmRatioSummary();
 
             condContainer.innerHTML = '';
             condCount = 0;
@@ -384,6 +427,8 @@ document.addEventListener('DOMContentLoaded', function () {
             (previousFormulation.conditions || []).forEach(function (item) { appendConditionRow(item); });
         });
     }
+
+    updateMmRatioSummary();
 });
 </script>
 {% endblock %}

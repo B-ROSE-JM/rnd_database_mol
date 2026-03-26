@@ -82,6 +82,7 @@
                             style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: #E5E7EB; color: #6B7280; cursor: not-allowed;">
                     </div>
                     <div style="width: 100px;">
+                        <input type="hidden" name="custom_types[]" value="{{ field.type }}">
                         <input type="text" value="{{ field.type|title }}" readonly
                             style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: #E5E7EB; color: #6B7280; cursor: not-allowed; text-align: center;">
                     </div>
@@ -195,7 +196,7 @@
                     <input type="text" name="custom_keys[]" placeholder="Property Name (e.g. Viscosity)" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
                 </div>
                 <div style="width: 100px;">
-                    <select class="type-selector" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: white;">
+                    <select class="type-selector" name="custom_types[]" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: white;">
                         <option value="number" selected>Number</option>
                         <option value="text">Text</option>
                     </select>

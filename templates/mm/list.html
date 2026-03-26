@@ -46,6 +46,12 @@
         <button id="mm-batch-import-btn" class="btn-success">
             <i class="fas fa-file-excel"></i> Batch Add (Excel Paste)
         </button>
+        <button type="button" id="mm-export-all-btn" class="btn-secondary">
+            <i class="fas fa-file-export"></i> Export All
+        </button>
+        <button type="button" id="mm-export-selected-btn" class="btn-success" disabled style="opacity: 0.5;">
+            <i class="fas fa-file-excel"></i> Export Selected
+        </button>
         <button id="mm-batch-delete-btn" class="btn-link-danger" style="display: none; padding: 8px 0;">
             Delete Selected (<span id="mm-selected-count">0</span>)
         </button>
@@ -185,19 +191,22 @@
         </div>
         <div style="padding:0 24px;overflow:auto;flex:1;">
             <table class="batch-table" id="batch-table">
-                <thead><tr>
-                    <th style="width:36px;text-align:center;">#</th>
-                    <th>name *</th><th>material_type</th><th>cost_per_kg</th>
-                    {% if slot_config %}
-                        {% if slot_config.slot_1_name %}<th>{{ slot_config.slot_1_name }}</th>{% endif %}
-                        {% if slot_config.slot_2_name %}<th>{{ slot_config.slot_2_name }}</th>{% endif %}
-                        {% if slot_config.slot_3_name %}<th>{{ slot_config.slot_3_name }}</th>{% endif %}
-                        {% if slot_config.slot_4_name %}<th>{{ slot_config.slot_4_name }}</th>{% endif %}
-                        {% if slot_config.slot_5_name %}<th>{{ slot_config.slot_5_name }}</th>{% endif %}
-                    {% endif %}
-                    {% for key in custom_keys %}<th>{{ key }}</th>{% endfor %}
-                    <th style="width:36px;text-align:center;"><button type="button" id="batch-add-col" title="Add Column" style="background:none;border:none;color:#3B82F6;cursor:pointer;font-size:1rem;font-weight:700;">+</button></th>
-                </tr></thead>
+                <thead>
+                    <tr>
+                        <th style="width:36px;text-align:center;">#</th>
+                        <th>name *</th><th>material_type</th><th>cost_per_kg</th>
+                        {% if slot_config %}
+                            {% if slot_config.slot_1_name %}<th>{{ slot_config.slot_1_name }}</th>{% endif %}
+                            {% if slot_config.slot_2_name %}<th>{{ slot_config.slot_2_name }}</th>{% endif %}
+                            {% if slot_config.slot_3_name %}<th>{{ slot_config.slot_3_name }}</th>{% endif %}
+                            {% if slot_config.slot_4_name %}<th>{{ slot_config.slot_4_name }}</th>{% endif %}
+                            {% if slot_config.slot_5_name %}<th>{{ slot_config.slot_5_name }}</th>{% endif %}
+                        {% endif %}
+                        {% for key in custom_keys %}<th>{{ key }}</th>{% endfor %}
+                        <th style="width:36px;text-align:center;"><button type="button" id="batch-add-col" title="Add Column" style="background:none;border:none;color:#3B82F6;cursor:pointer;font-size:1rem;font-weight:700;">+</button></th>
+                    </tr>
+                    <tr id="batch-type-row"></tr>
+                </thead>
                 <tbody id="batch-tbody"></tbody>
             </table>
         </div>
@@ -259,6 +268,8 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     const batchDeleteBtn = document.getElementById('mm-batch-delete-btn');
+    const exportAllButton = document.getElementById('mm-export-all-btn');
+    const exportSelectedButton = document.getElementById('mm-export-selected-btn');
     const selectedCount = document.getElementById('mm-selected-count');
     const selectionApi = window.RndTable.initCheckboxSelection({
         tableId: 'data-table',
@@ -268,7 +279,28 @@ document.addEventListener('DOMContentLoaded', function () {
             const checkedCount = checkboxes.filter(function (checkbox) { return checkbox.checked; }).length;
             selectedCount.innerText = checkedCount;
             batchDeleteBtn.style.display = checkedCount > 0 ? 'inline-block' : 'none';
+            exportSelectedButton.disabled = checkedCount < 1;
+            exportSelectedButton.style.opacity = checkedCount >= 1 ? '1' : '0.5';
         }
+    });
+
+    function buildExportUrl(selectedOnly) {
+        const url = new URL("{% url 'mm:export' %}", window.location.origin);
+        if (selectedOnly) {
+            selectionApi.getCheckedValues().forEach(function (value) {
+                url.searchParams.append('mat_ids', value);
+            });
+        }
+        return url.toString();
+    }
+
+    exportAllButton.addEventListener('click', function () {
+        window.location.href = buildExportUrl(false);
+    });
+
+    exportSelectedButton.addEventListener('click', function () {
+        if (exportSelectedButton.disabled) return;
+        window.location.href = buildExportUrl(true);
     });
 
     batchDeleteBtn.addEventListener('click', async function () {
@@ -381,10 +413,63 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const batchModal = document.getElementById('batch-import-modal');
     const batchHeadRow = document.getElementById('batch-table').querySelector('thead tr');
+    const batchTypeRow = document.getElementById('batch-type-row');
     const batchTbody = document.getElementById('batch-tbody');
+    const fixedBatchTypes = {
+        name: 'text',
+        material_type: 'text',
+        type: 'text',
+        cost_per_kg: 'number',
+        cost: 'number'
+    };
+    [
+        {% if slot_config %}
+            {% if slot_config.slot_1_name %}'{{ slot_config.slot_1_name|escapejs }}',{% endif %}
+            {% if slot_config.slot_2_name %}'{{ slot_config.slot_2_name|escapejs }}',{% endif %}
+            {% if slot_config.slot_3_name %}'{{ slot_config.slot_3_name|escapejs }}',{% endif %}
+            {% if slot_config.slot_4_name %}'{{ slot_config.slot_4_name|escapejs }}',{% endif %}
+            {% if slot_config.slot_5_name %}'{{ slot_config.slot_5_name|escapejs }}',{% endif %}
+        {% endif %}
+    ].forEach(function (slotName) {
+        if (slotName) fixedBatchTypes[normalizeColumnName(slotName)] = 'number';
+    });
+    let batchColumnTypes = {};
     function getHeaders() {
         return Array.from(batchHeadRow.querySelectorAll('th')).slice(1, -1).map(function (header) {
             return header.textContent.trim().replace(' *', '');
+        });
+    }
+    function parseNumericValue(value) {
+        const normalized = (value || '').replace(/,/g, '').trim();
+        if (!normalized) return null;
+        const parsed = Number(normalized);
+        return Number.isFinite(parsed) ? parsed : null;
+    }
+    function inferColumnType(header, columnValues) {
+        const normalizedHeader = normalizeColumnName(header);
+        if (fixedBatchTypes[normalizedHeader]) return fixedBatchTypes[normalizedHeader];
+        if (batchColumnTypes[normalizedHeader]) return batchColumnTypes[normalizedHeader];
+        const filledValues = columnValues.filter(function (value) { return value !== ''; });
+        if (!filledValues.length) return 'text';
+        return filledValues.every(function (value) { return parseNumericValue(value) !== null; }) ? 'number' : 'text';
+    }
+    function renderBatchTypeRow() {
+        let typeHtml = '<th style="padding:8px;font-size:0.75rem;color:var(--text-muted);text-align:center;">Type</th>';
+        getHeaders().forEach(function (header) {
+            const normalizedHeader = normalizeColumnName(header);
+            const selectedType = batchColumnTypes[normalizedHeader] || fixedBatchTypes[normalizedHeader] || 'text';
+            if (fixedBatchTypes[normalizedHeader]) {
+                typeHtml += '<th><input type="text" readonly value="' + selectedType.toUpperCase() + '" style="width:100%;padding:6px 8px;border:1px solid var(--border-color);border-radius:4px;background-color:#F3F4F6;color:#6B7280;text-align:center;font-size:0.75rem;"></th>';
+                return;
+            }
+            typeHtml += '<th><select class="batch-type-select" data-header="' + normalizedHeader + '" style="width:100%;padding:6px 8px;border:1px solid var(--border-color);border-radius:4px;background-color:white;font-size:0.75rem;"><option value="text"' + (selectedType === 'text' ? ' selected' : '') + '>TEXT</option><option value="number"' + (selectedType === 'number' ? ' selected' : '') + '>NUMBER</option></select></th>';
+        });
+        typeHtml += '<th></th>';
+        batchTypeRow.innerHTML = typeHtml;
+        batchTypeRow.querySelectorAll('.batch-type-select').forEach(function (select) {
+            select.addEventListener('change', function () {
+                batchColumnTypes[this.getAttribute('data-header')] = this.value;
+            });
         });
     }
     function addRows(count) {
@@ -411,12 +496,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const th = document.createElement('th');
         th.textContent = name;
         batchHeadRow.insertBefore(th, addControl);
+        batchColumnTypes[name] = fixedBatchTypes[name] || 'text';
         const columnIndex = getHeaders().length - 1;
         batchTbody.querySelectorAll('tr').forEach(function (row) {
             const td = document.createElement('td');
             td.innerHTML = '<input type="text" data-col="' + columnIndex + '" placeholder="' + name + '">';
             row.insertBefore(td, row.lastElementChild);
         });
+        renderBatchTypeRow();
     }
     function resetBatch() {
         let headerHtml = '<th style="width:36px;text-align:center;">#</th>';
@@ -425,6 +512,11 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         headerHtml += '<th style="width:36px;text-align:center;"><button type="button" id="batch-add-col" title="Add Column" style="background:none;border:none;color:#3B82F6;cursor:pointer;font-size:1rem;font-weight:700;">+</button></th>';
         batchHeadRow.innerHTML = headerHtml;
+        batchColumnTypes = {};
+        defaultBatchColumns.forEach(function (column) {
+            batchColumnTypes[normalizeColumnName(column)] = fixedBatchTypes[normalizeColumnName(column)] || 'text';
+        });
+        renderBatchTypeRow();
         batchTbody.innerHTML = '';
         addRows(5);
         document.getElementById('batch-add-col').addEventListener('click', addColumn);
@@ -441,11 +533,19 @@ document.addEventListener('DOMContentLoaded', function () {
         if (hasHeader) {
             const controlHeader = batchHeadRow.lastElementChild;
             while (batchHeadRow.children.length > 2) batchHeadRow.removeChild(batchHeadRow.children[1]);
-            uniqueNormalizedColumns(rows[0]).forEach(function (header) {
+            const pastedHeaders = uniqueNormalizedColumns(rows[0]);
+            const nextTypeMap = {};
+            pastedHeaders.forEach(function (header, columnIndex) {
+                const columnValues = rows.slice(1).map(function (row) {
+                    return columnIndex < row.length ? row[columnIndex] : '';
+                });
+                nextTypeMap[normalizeColumnName(header)] = inferColumnType(header, columnValues);
                 const th = document.createElement('th');
                 th.textContent = header === 'name' ? 'name *' : header;
                 batchHeadRow.insertBefore(th, controlHeader);
             });
+            batchColumnTypes = nextTypeMap;
+            renderBatchTypeRow();
             dataStartIndex = 1;
         }
         batchTbody.innerHTML = '';
@@ -470,8 +570,14 @@ document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('batch-add-col').addEventListener('click', addColumn);
     document.getElementById('batch-import-submit').addEventListener('click', async function () {
         const headers = getHeaders();
+        const columnTypes = {};
+        headers.forEach(function (header) {
+            const normalizedHeader = normalizeColumnName(header);
+            columnTypes[normalizedHeader] = batchColumnTypes[normalizedHeader] || fixedBatchTypes[normalizedHeader] || 'text';
+        });
         const nameIndex = headers.findIndex(function (header) { return normalizeColumnName(header) === 'name'; });
         const typeIndex = headers.findIndex(function (header) { return ['material_type', 'type'].includes(normalizeColumnName(header)); });
+        const costIndex = headers.findIndex(function (header) { return ['cost_per_kg', 'cost'].includes(normalizeColumnName(header)); });
         if (nameIndex === -1) {
             alert('"name" column required.');
             return;
@@ -483,13 +589,23 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!name) return;
             let materialType = 'Uncategorized';
             if (typeIndex !== -1 && inputs[typeIndex]) materialType = inputs[typeIndex].value.trim() || 'Uncategorized';
+            let costPerKg = null;
+            if (costIndex !== -1 && inputs[costIndex]) costPerKg = parseNumericValue(inputs[costIndex].value.trim());
             const customAttributes = {};
             headers.forEach(function (header, columnIndex) {
-                if (columnIndex === nameIndex || columnIndex === typeIndex || !inputs[columnIndex]) return;
+                if (columnIndex === nameIndex || columnIndex === typeIndex || columnIndex === costIndex || !inputs[columnIndex]) return;
                 const value = inputs[columnIndex].value.trim();
-                if (value) customAttributes[header] = value;
+                if (!value) return;
+                const normalizedHeader = normalizeColumnName(header);
+                if (columnTypes[normalizedHeader] === 'number') {
+                    const numericValue = parseNumericValue(value);
+                    if (numericValue === null) return;
+                    customAttributes[header] = numericValue;
+                    return;
+                }
+                customAttributes[header] = value;
             });
-            materials.push({ name: name, material_type: materialType, custom_attributes: customAttributes });
+            materials.push({ name: name, material_type: materialType, cost_per_kg: costPerKg, custom_attributes: customAttributes });
         });
         if (!materials.length) {
             alert('No valid rows.');
@@ -505,7 +621,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': '{{ csrf_token }}'
                 },
-                body: JSON.stringify({ materials: materials })
+                body: JSON.stringify({ materials: materials, column_types: columnTypes })
             });
             const result = await response.json();
             if (response.ok && result.status === 'success') {

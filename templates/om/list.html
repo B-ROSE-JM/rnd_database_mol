@@ -47,6 +47,12 @@
         <button id="om-batch-import-btn" class="btn-success">
             <i class="fas fa-file-excel"></i> Batch Add (Excel Paste)
         </button>
+        <button type="button" id="om-export-all-btn" class="btn-secondary">
+            <i class="fas fa-file-export"></i> Export All
+        </button>
+        <button type="button" id="om-export-selected-btn" class="btn-success" disabled style="opacity: 0.5;">
+            <i class="fas fa-file-excel"></i> Export Selected
+        </button>
         <button id="om-batch-delete-btn" class="btn-link-danger" style="display: none; padding: 8px 0;">
             Delete Selected (<span id="om-selected-count">0</span>)
         </button>
@@ -59,6 +65,7 @@
                 </th>
                 <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="name" data-col-label="Name">Name</th>
                 <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="type" data-col-label="Type">Type</th>
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="smiles" data-col-label="SMILES">SMILES</th>
                 <th style="padding: 12px 16px; font-weight: 500;" data-filter="num" data-col-key="cost_per_kg" data-col-label="Cost ($/kg)">Cost ($/kg)</th>
                 <th style="padding: 12px 16px; font-weight: 500; text-align: center;" data-filter="text" data-col-key="commercial" data-col-label="Commercial">Commercial</th>
                 <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="added_on" data-col-label="Added On">Added On</th>
@@ -77,7 +84,7 @@
                 <th style="padding: 12px 16px; font-weight: 500; text-align: right;" data-filter="none" data-column-locked="true" data-col-key="action" data-col-label="Action">Action</th>
             </tr>
             <tr class="filter-row-text" style="display: none; background-color: #F3F4F6;">
-                <th></th><th></th><th></th><th></th><th></th><th></th>
+                <th></th><th></th><th></th><th></th><th></th><th></th><th></th>
                 {% if slot_config %}
                     {% if slot_config.slot_1_name %}<th></th>{% endif %}
                     {% if slot_config.slot_2_name %}<th></th>{% endif %}
@@ -89,7 +96,7 @@
                 <th></th><th></th><th></th>
             </tr>
             <tr class="filter-row-range" style="display: none; background-color: #F3F4F6;">
-                <th></th><th></th><th></th><th></th><th></th><th></th>
+                <th></th><th></th><th></th><th></th><th></th><th></th><th></th>
                 {% if slot_config %}
                     {% if slot_config.slot_1_name %}<th></th>{% endif %}
                     {% if slot_config.slot_2_name %}<th></th>{% endif %}
@@ -112,6 +119,18 @@
                     <span style="background-color: #E0E7FF; color: #3730A3; padding: 4px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600;">
                         {{ mat.material_type }}
                     </span>
+                </td>
+                <td style="padding: 14px 16px;">
+                    {% if mat.smiles %}
+                    <button type="button" class="smiles-preview-trigger"
+                        data-preview-url="{% url 'om:smiles_preview_by_material' mat.id %}"
+                        style="background: none; border: 1px solid #C7D2FE; color: #4338CA; font-size: 0.75rem; font-weight: 500; padding: 6px 10px; border-radius: 6px; cursor: pointer; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+                        title="{{ mat.smiles }}">
+                        {{ mat.smiles }}
+                    </button>
+                    {% else %}
+                    <span style="color: #9CA3AF; font-size: 0.875rem; font-style: italic;">-</span>
+                    {% endif %}
                 </td>
                 <td style="padding: 14px 16px; font-weight: 600; color: #059669;">
                     {% if mat.cost_per_kg %}${{ mat.cost_per_kg }}{% else %}-{% endif %}
@@ -188,6 +207,24 @@
     <div id="gallery-counter" style="color: white; margin-top: 50px; font-size: 1.1rem; font-weight: 500;"></div>
 </div>
 
+<div id="smiles-preview-modal" style="display: none; position: fixed; inset: 0; background-color: rgba(15,23,42,0.72); z-index: 10020; justify-content: center; align-items: center; padding: 24px;">
+    <div style="width: min(720px, 96vw); background-color: white; border-radius: 12px; box-shadow: 0 20px 45px rgba(15,23,42,0.28); overflow: hidden;">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; border-bottom: 1px solid var(--border-color);">
+            <div>
+                <h3 style="margin: 0 0 4px;">SMILES Structure Preview</h3>
+                <p id="smiles-preview-canonical" style="margin: 0; font-size: 0.8125rem; color: var(--text-muted); word-break: break-all;"></p>
+            </div>
+            <button type="button" id="smiles-preview-close" style="border: none; background: none; color: #6B7280; font-size: 1.5rem; cursor: pointer;">&times;</button>
+        </div>
+        <div style="padding: 22px;">
+            <div id="smiles-preview-body" style="min-height: 320px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: 10px; background-color: #F8FAFC; padding: 12px;">
+                <span style="color: var(--text-muted);">No structure loaded.</span>
+            </div>
+            <div id="smiles-preview-message" style="margin-top: 12px; font-size: 0.8125rem; color: #DC2626; display: none;"></div>
+        </div>
+    </div>
+</div>
+
 <!-- Spreadsheet-Style Batch Import Modal -->
 <div id="batch-import-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background-color: rgba(0,0,0,0.5); z-index: 10000; justify-content: center; align-items: center;">
     <div style="background-color: white; border-radius: 8px; width: 95%; max-width: 960px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 10px 25px rgba(0,0,0,0.2); position: relative;">
@@ -222,6 +259,7 @@
                             <button type="button" id="batch-add-col" title="Add Column" style="background: none; border: none; color: #3B82F6; cursor: pointer; font-size: 1rem; font-weight: 700;">+</button>
                         </th>
                     </tr>
+                    <tr id="batch-type-row"></tr>
                 </thead>
                 <tbody id="batch-tbody"></tbody>
             </table>
@@ -256,6 +294,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const defaultBatchColumns = uniqueNormalizedColumns([
         'name',
         'material_type',
+        'smiles',
         'cost_per_kg'
         {% if slot_config %}
             {% if slot_config.slot_1_name %}, '{{ slot_config.slot_1_name|escapejs }}'{% endif %}
@@ -277,13 +316,15 @@ document.addEventListener('DOMContentLoaded', function () {
         triggerId: 'columns-toggle-btn',
         storageKey: 'columns_om_list',
         presets: [
-            { label: 'Core', columns: ['name', 'type', 'cost_per_kg', 'commercial', 'added_on', 'images', 'raw_data'] },
-            { label: 'Technical', columns: ['name', 'type', 'cost_per_kg', 'commercial', 'added_on'], prefixes: ['slot_', 'custom_'] },
+            { label: 'Core', columns: ['name', 'type', 'smiles', 'cost_per_kg', 'commercial', 'added_on', 'images', 'raw_data'] },
+            { label: 'Technical', columns: ['name', 'type', 'smiles', 'cost_per_kg', 'commercial', 'added_on'], prefixes: ['slot_', 'custom_'] },
             { label: 'All', key: '__all__' }
         ]
     });
 
     const batchDeleteBtn = document.getElementById('om-batch-delete-btn');
+    const exportAllButton = document.getElementById('om-export-all-btn');
+    const exportSelectedButton = document.getElementById('om-export-selected-btn');
     const selectedCount = document.getElementById('om-selected-count');
     const selectionApi = window.RndTable.initCheckboxSelection({
         tableId: 'data-table',
@@ -293,7 +334,28 @@ document.addEventListener('DOMContentLoaded', function () {
             const checkedCount = checkboxes.filter((checkbox) => checkbox.checked).length;
             selectedCount.innerText = checkedCount;
             batchDeleteBtn.style.display = checkedCount > 0 ? 'inline-block' : 'none';
+            exportSelectedButton.disabled = checkedCount < 1;
+            exportSelectedButton.style.opacity = checkedCount >= 1 ? '1' : '0.5';
         }
+    });
+
+    function buildExportUrl(selectedOnly) {
+        const url = new URL("{% url 'om:export' %}", window.location.origin);
+        if (selectedOnly) {
+            selectionApi.getCheckedValues().forEach(function (value) {
+                url.searchParams.append('mat_ids', value);
+            });
+        }
+        return url.toString();
+    }
+
+    exportAllButton.addEventListener('click', function () {
+        window.location.href = buildExportUrl(false);
+    });
+
+    exportSelectedButton.addEventListener('click', function () {
+        if (exportSelectedButton.disabled) return;
+        window.location.href = buildExportUrl(true);
     });
 
     batchDeleteBtn.addEventListener('click', async function () {
@@ -412,14 +474,108 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    const smilesPreviewModal = document.getElementById('smiles-preview-modal');
+    const smilesPreviewBody = document.getElementById('smiles-preview-body');
+    const smilesPreviewCanonical = document.getElementById('smiles-preview-canonical');
+    const smilesPreviewMessage = document.getElementById('smiles-preview-message');
+
+    async function openSmilesPreview(previewUrl) {
+        if (!previewUrl) return;
+        smilesPreviewModal.style.display = 'flex';
+        smilesPreviewBody.innerHTML = '<span style="color: var(--text-muted);">Loading structure...</span>';
+        smilesPreviewCanonical.textContent = '';
+        smilesPreviewMessage.style.display = 'none';
+        try {
+            const response = await fetch(previewUrl);
+            const result = await response.json();
+            if (!response.ok || result.status !== 'success') {
+                smilesPreviewBody.innerHTML = '<span style="color: var(--text-muted);">Structure preview unavailable.</span>';
+                smilesPreviewMessage.textContent = result.message || 'Failed to render structure.';
+                smilesPreviewMessage.style.display = 'block';
+                return;
+            }
+            smilesPreviewBody.innerHTML = result.svg;
+            smilesPreviewCanonical.textContent = 'Canonical SMILES: ' + result.canonical_smiles;
+        } catch (error) {
+            smilesPreviewBody.innerHTML = '<span style="color: var(--text-muted);">Structure preview unavailable.</span>';
+            smilesPreviewMessage.textContent = 'Failed to render structure.';
+            smilesPreviewMessage.style.display = 'block';
+        }
+    }
+
+    document.querySelectorAll('.smiles-preview-trigger').forEach(function (button) {
+        button.addEventListener('click', function () {
+            openSmilesPreview(this.dataset.previewUrl || '');
+        });
+    });
+    document.getElementById('smiles-preview-close').addEventListener('click', function () { smilesPreviewModal.style.display = 'none'; });
+    smilesPreviewModal.addEventListener('click', function (event) { if (event.target === smilesPreviewModal) smilesPreviewModal.style.display = 'none'; });
+
     const batchModal = document.getElementById('batch-import-modal');
     const batchTable = document.getElementById('batch-table');
     const batchHeadRow = batchTable.querySelector('thead tr');
+    const batchTypeRow = document.getElementById('batch-type-row');
     const batchTbody = document.getElementById('batch-tbody');
+    const fixedBatchTypes = {
+        name: 'text',
+        material_type: 'text',
+        type: 'text',
+        smiles: 'text',
+        cost_per_kg: 'number',
+        cost: 'number'
+    };
+    [
+        {% if slot_config %}
+            {% if slot_config.slot_1_name %}'{{ slot_config.slot_1_name|escapejs }}',{% endif %}
+            {% if slot_config.slot_2_name %}'{{ slot_config.slot_2_name|escapejs }}',{% endif %}
+            {% if slot_config.slot_3_name %}'{{ slot_config.slot_3_name|escapejs }}',{% endif %}
+            {% if slot_config.slot_4_name %}'{{ slot_config.slot_4_name|escapejs }}',{% endif %}
+            {% if slot_config.slot_5_name %}'{{ slot_config.slot_5_name|escapejs }}',{% endif %}
+        {% endif %}
+    ].forEach(function (slotName) {
+        if (slotName) fixedBatchTypes[normalizeColumnName(slotName)] = 'number';
+    });
+    let batchColumnTypes = {};
 
     function getHeaders() {
         return Array.from(batchHeadRow.querySelectorAll('th')).slice(1, -1).map(function (header) {
             return header.textContent.trim().replace(' *', '');
+        });
+    }
+
+    function parseNumericValue(value) {
+        const normalized = (value || '').replace(/,/g, '').trim();
+        if (!normalized) return null;
+        const parsed = Number(normalized);
+        return Number.isFinite(parsed) ? parsed : null;
+    }
+
+    function inferColumnType(header, columnValues) {
+        const normalizedHeader = normalizeColumnName(header);
+        if (fixedBatchTypes[normalizedHeader]) return fixedBatchTypes[normalizedHeader];
+        if (batchColumnTypes[normalizedHeader]) return batchColumnTypes[normalizedHeader];
+        const filledValues = columnValues.filter(function (value) { return value !== ''; });
+        if (!filledValues.length) return 'text';
+        return filledValues.every(function (value) { return parseNumericValue(value) !== null; }) ? 'number' : 'text';
+    }
+
+    function renderBatchTypeRow() {
+        let typeHtml = '<th style="padding: 8px; font-size: 0.75rem; color: var(--text-muted); text-align: center;">Type</th>';
+        getHeaders().forEach(function (header) {
+            const normalizedHeader = normalizeColumnName(header);
+            const selectedType = batchColumnTypes[normalizedHeader] || fixedBatchTypes[normalizedHeader] || 'text';
+            if (fixedBatchTypes[normalizedHeader]) {
+                typeHtml += '<th><input type="text" readonly value="' + selectedType.toUpperCase() + '" style="width: 100%; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: #F3F4F6; color: #6B7280; text-align: center; font-size: 0.75rem;"></th>';
+                return;
+            }
+            typeHtml += '<th><select class="batch-type-select" data-header="' + normalizedHeader + '" style="width: 100%; padding: 6px 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: white; font-size: 0.75rem;"><option value="text"' + (selectedType === 'text' ? ' selected' : '') + '>TEXT</option><option value="number"' + (selectedType === 'number' ? ' selected' : '') + '>NUMBER</option></select></th>';
+        });
+        typeHtml += '<th></th>';
+        batchTypeRow.innerHTML = typeHtml;
+        batchTypeRow.querySelectorAll('.batch-type-select').forEach(function (select) {
+            select.addEventListener('change', function () {
+                batchColumnTypes[this.getAttribute('data-header')] = this.value;
+            });
         });
     }
 
@@ -448,12 +604,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const newHeader = document.createElement('th');
         newHeader.textContent = name;
         batchHeadRow.insertBefore(newHeader, controlHeader);
+        batchColumnTypes[name] = fixedBatchTypes[name] || 'text';
         const newIndex = getHeaders().length - 1;
         batchTbody.querySelectorAll('tr').forEach(function (row) {
             const cell = document.createElement('td');
             cell.innerHTML = '<input type="text" data-col="' + newIndex + '" placeholder="' + name + '">';
             row.insertBefore(cell, row.lastElementChild);
         });
+        renderBatchTypeRow();
     }
 
     function resetBatchTable() {
@@ -463,6 +621,11 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         headerHtml += '<th style="width: 36px; text-align: center;"><button type="button" id="batch-add-col" title="Add Column" style="background: none; border: none; color: #3B82F6; cursor: pointer; font-size: 1rem; font-weight: 700;">+</button></th>';
         batchHeadRow.innerHTML = headerHtml;
+        batchColumnTypes = {};
+        defaultBatchColumns.forEach(function (column) {
+            batchColumnTypes[normalizeColumnName(column)] = fixedBatchTypes[normalizeColumnName(column)] || 'text';
+        });
+        renderBatchTypeRow();
         batchTbody.innerHTML = '';
         addBatchRows(5);
         document.getElementById('batch-add-col').addEventListener('click', addBatchColumn);
@@ -478,7 +641,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }).filter(function (row) { return row.some(Boolean); });
         if (!rows.length) return;
 
-        const knownHeaders = ['name', 'material_type', 'type', 'cost_per_kg', 'cost'];
+        const knownHeaders = ['name', 'material_type', 'type', 'smiles', 'cost_per_kg', 'cost'];
         const headerRow = rows[0];
         const usesHeader = headerRow.some(function (cell) {
             return knownHeaders.includes(normalizeColumnName(cell));
@@ -490,11 +653,19 @@ document.addEventListener('DOMContentLoaded', function () {
             while (batchHeadRow.children.length > 2) {
                 batchHeadRow.removeChild(batchHeadRow.children[1]);
             }
-            uniqueNormalizedColumns(headerRow).forEach(function (header) {
+            const pastedHeaders = uniqueNormalizedColumns(headerRow);
+            const nextTypeMap = {};
+            pastedHeaders.forEach(function (header, columnIndex) {
+                const columnValues = rows.slice(1).map(function (row) {
+                    return columnIndex < row.length ? row[columnIndex] : '';
+                });
+                nextTypeMap[normalizeColumnName(header)] = inferColumnType(header, columnValues);
                 const th = document.createElement('th');
                 th.textContent = header === 'name' ? 'name *' : header;
                 batchHeadRow.insertBefore(th, controlHeader);
             });
+            batchColumnTypes = nextTypeMap;
+            renderBatchTypeRow();
             dataStartIndex = 1;
         }
 
@@ -525,9 +696,20 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.getElementById('batch-import-submit').addEventListener('click', async function () {
         const headers = getHeaders();
-        const nameIndex = headers.findIndex(function (header) { return header.toLowerCase().replace(' ', '') === 'name'; });
+        const columnTypes = {};
+        headers.forEach(function (header) {
+            const normalizedHeader = normalizeColumnName(header);
+            columnTypes[normalizedHeader] = batchColumnTypes[normalizedHeader] || fixedBatchTypes[normalizedHeader] || 'text';
+        });
+        const nameIndex = headers.findIndex(function (header) { return normalizeColumnName(header) === 'name'; });
         const typeIndex = headers.findIndex(function (header) {
             return ['material_type', 'type'].includes(normalizeColumnName(header));
+        });
+        const costIndex = headers.findIndex(function (header) {
+            return ['cost_per_kg', 'cost'].includes(normalizeColumnName(header));
+        });
+        const smilesIndex = headers.findIndex(function (header) {
+            return normalizeColumnName(header) === 'smiles';
         });
         if (nameIndex === -1) {
             alert('A "name" column is required.');
@@ -545,16 +727,36 @@ document.addEventListener('DOMContentLoaded', function () {
                 materialType = inputs[typeIndex].value.trim() || 'Uncategorized';
             }
 
+            let costPerKg = null;
+            if (costIndex !== -1 && inputs[costIndex]) {
+                costPerKg = parseNumericValue(inputs[costIndex].value.trim());
+            }
+
+            let smiles = '';
+            if (smilesIndex !== -1 && inputs[smilesIndex]) {
+                smiles = inputs[smilesIndex].value.trim();
+            }
+
             const customAttributes = {};
             headers.forEach(function (header, columnIndex) {
-                if (columnIndex === nameIndex || columnIndex === typeIndex || !inputs[columnIndex]) return;
+                if (columnIndex === nameIndex || columnIndex === typeIndex || columnIndex === costIndex || columnIndex === smilesIndex || !inputs[columnIndex]) return;
                 const value = inputs[columnIndex].value.trim();
-                if (value) customAttributes[header] = value;
+                if (!value) return;
+                const normalizedHeader = normalizeColumnName(header);
+                if (columnTypes[normalizedHeader] === 'number') {
+                    const numericValue = parseNumericValue(value);
+                    if (numericValue === null) return;
+                    customAttributes[header] = numericValue;
+                    return;
+                }
+                customAttributes[header] = value;
             });
 
             materials.push({
                 name: name,
                 material_type: materialType,
+                smiles: smiles,
+                cost_per_kg: costPerKg,
                 custom_attributes: customAttributes
             });
         });
@@ -574,7 +776,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': '{{ csrf_token }}'
                 },
-                body: JSON.stringify({ materials: materials })
+                body: JSON.stringify({ materials: materials, column_types: columnTypes })
             });
             const result = await response.json();
             if (response.ok && result.status === 'success') {

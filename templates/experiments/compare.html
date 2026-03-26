@@ -124,6 +124,41 @@
             </tr>
             {% endfor %}
 
+            <!-- Porosity Section -->
+            <tr>
+                <td colspan="100%"
+                    style="padding: 16px; font-weight: bold; background-color: #FEF3C7; color: #92400E; border-bottom: 1px solid var(--border-color);">
+                    Porosity Analysis
+                </td>
+            </tr>
+            <tr style="border-bottom: 1px solid var(--border-color);">
+                <td style="padding: 12px 16px; color: #92400E; font-weight: 500; padding-left: 32px;">Analyzed Image Count
+                </td>
+                {% for exp in experiments %}
+                <td style="padding: 12px 16px; color: #111827;">
+                    <b>{{ exp.analyzed_porosity_image_count }}</b> / {{ exp.porosity_image_count }}
+                </td>
+                {% endfor %}
+            </tr>
+            <tr style="border-bottom: 1px solid var(--border-color);">
+                <td style="padding: 12px 16px; color: #92400E; font-weight: 500; padding-left: 32px;">Average Porosity (%)
+                </td>
+                {% for exp in experiments %}
+                <td style="padding: 12px 16px; color: #111827;">
+                    {% if exp.analyzed_porosity_image_count %}<b>{{ exp.porosity_avg_percent|floatformat:2 }}</b>{% else %}<span style="color: #9CA3AF; font-style: italic;">N/A</span>{% endif %}
+                </td>
+                {% endfor %}
+            </tr>
+            <tr style="border-bottom: 2px solid #D1D5DB;">
+                <td style="padding: 12px 16px; color: #92400E; font-weight: 500; padding-left: 32px;">Image Porosity Values
+                </td>
+                {% for exp in experiments %}
+                <td style="padding: 12px 16px; color: #111827; font-size: 0.8125rem;">
+                    {% if exp.porosity_values_percent %}{{ exp.porosity_values_percent }}{% else %}<span style="color: #9CA3AF; font-style: italic;">No analyzed porosity image</span>{% endif %}
+                </td>
+                {% endfor %}
+            </tr>
+
             <!-- Raw Data Files Section -->
             <tr style="border-bottom: 2px solid #D1D5DB;">
                 <td style="padding: 12px 16px; font-weight: 600; color: #2563EB; background-color: #DBEAFE;">
@@ -182,25 +217,73 @@
                     {% endfor %}
                 </optgroup>
                 {% endif %}
+                {% if porosity_keys %}
+                <optgroup label="Porosity">
+                    {% for key in porosity_keys %}
+                    {% if key != 'min_percent' and key != 'max_percent' %}
+                    <option value="por:{{ key }}">
+                        {% if key == 'analyzed_image_count' %}Analyzed Image Count{% elif key == 'avg_percent' %}Average Porosity (%) {% else %}{{ key|title }}{% endif %}
+                    </option>
+                    {% endif %}
+                    {% endfor %}
+                </optgroup>
+                {% endif %}
             </select>
         </div>
 
-        <!-- Y-Axis Multi-Select (up to 4) -->
-        <div style="flex: 2; min-width: 300px;">
+        <!-- Y-Axis Left / Right -->
+        <div style="flex: 2; min-width: 360px;">
             <label style="display: block; margin-bottom: 8px; font-weight: 600; font-size: 0.8125rem; color: #374151;">
-                <i class="fas fa-arrows-alt-v" style="color: #6B7280; margin-right: 4px;"></i> Y-Axis (select 1–4 metrics)
+                <i class="fas fa-arrows-alt-v" style="color: #6B7280; margin-right: 4px;"></i> Y-Axis Left / Right
             </label>
-            <div id="y-axis-options" style="display: flex; flex-wrap: wrap; gap: 6px;">
-                {% for key in condition_keys %}
-                <label style="display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 20px; font-size: 0.8125rem; cursor: pointer; transition: all 0.15s; color: #065F46;">
-                    <input type="checkbox" class="y-axis-check" value="cond:{{ key }}" style="cursor: pointer;"> {{ key|title }}
-                </label>
-                {% endfor %}
-                {% for key in result_keys %}
-                <label style="display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #F5F3FF; border: 1px solid #DDD6FE; border-radius: 20px; font-size: 0.8125rem; cursor: pointer; transition: all 0.15s; color: #5B21B6;">
-                    <input type="checkbox" class="y-axis-check" value="res:{{ key }}" style="cursor: pointer;"> {{ key|title }}
-                </label>
-                {% endfor %}
+            <p style="margin: 0 0 10px; font-size: 0.75rem; color: #6B7280;">Choose metrics for the left and right axes separately. One metric can belong to only one side.</p>
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;">
+                <div style="border: 1px solid #DBEAFE; border-radius: 8px; padding: 12px; background: #F8FBFF;">
+                    <div style="margin-bottom: 8px; font-weight: 700; font-size: 0.8125rem; color: #1D4ED8;">Left Axis</div>
+                    <div id="y-axis-left-options" style="display: flex; flex-wrap: wrap; gap: 6px;">
+                        {% for key in condition_keys %}
+                        <label style="display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 20px; font-size: 0.8125rem; cursor: pointer; transition: all 0.15s; color: #065F46;">
+                            <input type="checkbox" class="y-axis-check" data-side="left" value="cond:{{ key }}" style="cursor: pointer;"> {{ key|title }}
+                        </label>
+                        {% endfor %}
+                        {% for key in result_keys %}
+                        <label style="display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #F5F3FF; border: 1px solid #DDD6FE; border-radius: 20px; font-size: 0.8125rem; cursor: pointer; transition: all 0.15s; color: #5B21B6;">
+                            <input type="checkbox" class="y-axis-check" data-side="left" value="res:{{ key }}" style="cursor: pointer;"> {{ key|title }}
+                        </label>
+                        {% endfor %}
+                        {% for key in porosity_keys %}
+                        {% if key != 'min_percent' and key != 'max_percent' %}
+                        <label style="display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #FEF3C7; border: 1px solid #FCD34D; border-radius: 20px; font-size: 0.8125rem; cursor: pointer; transition: all 0.15s; color: #92400E;">
+                            <input type="checkbox" class="y-axis-check" data-side="left" value="por:{{ key }}" style="cursor: pointer;">
+                            {% if key == 'analyzed_image_count' %}Analyzed Image Count{% elif key == 'avg_percent' %}Average Porosity (%) {% else %}{{ key|title }}{% endif %}
+                        </label>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+                <div style="border: 1px solid #FDE68A; border-radius: 8px; padding: 12px; background: #FFFDF5;">
+                    <div style="margin-bottom: 8px; font-weight: 700; font-size: 0.8125rem; color: #B45309;">Right Axis</div>
+                    <div id="y-axis-right-options" style="display: flex; flex-wrap: wrap; gap: 6px;">
+                        {% for key in condition_keys %}
+                        <label style="display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 20px; font-size: 0.8125rem; cursor: pointer; transition: all 0.15s; color: #065F46;">
+                            <input type="checkbox" class="y-axis-check" data-side="right" value="cond:{{ key }}" style="cursor: pointer;"> {{ key|title }}
+                        </label>
+                        {% endfor %}
+                        {% for key in result_keys %}
+                        <label style="display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #F5F3FF; border: 1px solid #DDD6FE; border-radius: 20px; font-size: 0.8125rem; cursor: pointer; transition: all 0.15s; color: #5B21B6;">
+                            <input type="checkbox" class="y-axis-check" data-side="right" value="res:{{ key }}" style="cursor: pointer;"> {{ key|title }}
+                        </label>
+                        {% endfor %}
+                        {% for key in porosity_keys %}
+                        {% if key != 'min_percent' and key != 'max_percent' %}
+                        <label style="display: flex; align-items: center; gap: 5px; padding: 6px 12px; background: #FEF3C7; border: 1px solid #FCD34D; border-radius: 20px; font-size: 0.8125rem; cursor: pointer; transition: all 0.15s; color: #92400E;">
+                            <input type="checkbox" class="y-axis-check" data-side="right" value="por:{{ key }}" style="cursor: pointer;">
+                            {% if key == 'analyzed_image_count' %}Analyzed Image Count{% elif key == 'avg_percent' %}Average Porosity (%) {% else %}{{ key|title }}{% endif %}
+                        </label>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -323,49 +406,57 @@
             if (e.target === modal) modal.style.display = 'none';
         });
 
-        // Keyboard navigation
-        document.addEventListener('keydown', (e) => {
-            if (modal.style.display === 'flex') {
-                if (e.key === 'Escape') {
-                    e.preventDefault();
-                    modal.style.display = 'none';
-                }
-                if (e.key === 'ArrowLeft') {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    prevBtn.click();
-                }
-                if (e.key === 'ArrowRight') {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    nextBtn.click();
-                }
-            }
-        });
-        
         // --- Chart.js Visualization Logic ---
         const rawChartDataStr = '{{ chart_data_json|escapejs }}';
         let rawChartData = [];
-        try { if(rawChartDataStr) rawChartData = JSON.parse(rawChartDataStr); } catch (e) { console.error('Error parsing chart data', e); }
-        
+        try {
+            if (rawChartDataStr) rawChartData = JSON.parse(rawChartDataStr);
+        } catch (e) {
+            console.error('Error parsing chart data', e);
+        }
         let comparisonChart = null;
 
-        // Limit Y-axis checkboxes to 4
+        // Keep each metric on only one side and limit selection counts
         document.querySelectorAll('.y-axis-check').forEach(cb => {
             cb.addEventListener('change', function() {
-                const checked = document.querySelectorAll('.y-axis-check:checked');
-                if (checked.length > 4) { this.checked = false; alert('You can select up to 4 Y-axis metrics.'); }
+                const side = this.dataset.side;
+                const otherSide = side === 'left' ? 'right' : 'left';
+                if (this.checked) {
+                    document.querySelectorAll(`.y-axis-check[data-side="${otherSide}"]`).forEach(other => {
+                        if (other.value === this.value) other.checked = false;
+                    });
+                }
+                const leftChecked = document.querySelectorAll('.y-axis-check[data-side="left"]:checked');
+                const rightChecked = document.querySelectorAll('.y-axis-check[data-side="right"]:checked');
+                const totalChecked = leftChecked.length + rightChecked.length;
+                if ((side === 'left' && leftChecked.length > 2) || (side === 'right' && rightChecked.length > 2)) {
+                    this.checked = false;
+                    alert('You can select up to 2 metrics per side.');
+                    return;
+                }
+                if (totalChecked > 4) {
+                    this.checked = false;
+                    alert('You can select up to 4 Y-axis metrics in total.');
+                }
             });
         });
         
         document.getElementById('generate-chart-btn').addEventListener('click', function() {
             const xAxisVal = document.getElementById('chart-x-axis').value;
-            const yChecked = document.querySelectorAll('.y-axis-check:checked');
+            const leftChecked = document.querySelectorAll('.y-axis-check[data-side="left"]:checked');
+            const rightChecked = document.querySelectorAll('.y-axis-check[data-side="right"]:checked');
             
+            if (typeof Chart === 'undefined') {
+                alert('Chart library could not be loaded in this environment.');
+                return;
+            }
             if (!xAxisVal) { alert("Please select an X-axis."); return; }
-            if (yChecked.length === 0) { alert("Please select at least one Y-axis metric."); return; }
+            if (leftChecked.length + rightChecked.length === 0) { alert("Please select at least one Y-axis metric."); return; }
             
-            const yAxes = Array.from(yChecked).map(cb => cb.value);
+            const selectedSeries = [
+                ...Array.from(leftChecked).map(cb => ({ key: cb.value, side: 'left' })),
+                ...Array.from(rightChecked).map(cb => ({ key: cb.value, side: 'right' }))
+            ];
             
             const colors = [
                 { bg: 'rgba(59, 130, 246, 0.7)', border: 'rgba(59, 130, 246, 1)' },
@@ -374,16 +465,18 @@
                 { bg: 'rgba(239, 68, 68, 0.7)', border: 'rgba(239, 68, 68, 1)' }
             ];
 
-            // Helper to get value from experiment data
             function getVal(exp, key) {
                 if (key.startsWith('cond:')) return exp.conditions[key.substring(5)];
                 if (key.startsWith('res:')) return exp.results[key.substring(4)];
+                if (key.startsWith('por:')) return exp.porosity[key.substring(4)];
                 return undefined;
             }
             function getLabel(key) {
                 if (key === '__exp_name__') return 'Experiment Name';
                 if (key.startsWith('cond:')) return key.substring(5);
                 if (key.startsWith('res:')) return key.substring(4);
+                if (key === 'por:analyzed_image_count') return 'Analyzed Image Count';
+                if (key === 'por:avg_percent') return 'Average Porosity (%)';
                 return key;
             }
             function parseNumeric(value) {
@@ -403,6 +496,8 @@
             }
 
             const isCategorical = isCategoricalAxis(xAxisVal);
+            const leftTitle = leftChecked.length === 1 ? getLabel(leftChecked[0].value) : 'Left Axis';
+            const rightTitle = rightChecked.length === 1 ? getLabel(rightChecked[0].value) : 'Right Axis';
             
             if (isCategorical) {
                 const labels = rawChartData.map(exp => {
@@ -410,24 +505,20 @@
                     const value = getVal(exp, xAxisVal);
                     return value === undefined || value === null || String(value).trim() === '' ? exp.label : String(value);
                 });
-                const datasets = yAxes.map((yKey, yi) => {
-                    const data = rawChartData.map(exp => {
-                        return parseNumeric(getVal(exp, yKey));
-                    });
-                    return {
-                        label: getLabel(yKey),
-                        data: data,
-                        borderColor: colors[yi % colors.length].border,
-                        backgroundColor: colors[yi % colors.length].bg,
-                        borderWidth: 2,
-                        pointRadius: 5,
-                        pointHoverRadius: 7,
-                        pointBackgroundColor: colors[yi % colors.length].border,
-                        spanGaps: true,
-                        tension: 0.25,
-                        fill: false
-                    };
-                });
+                const datasets = selectedSeries.map((series, yi) => ({
+                    label: `${getLabel(series.key)} (${series.side === 'right' ? 'R' : 'L'})`,
+                    data: rawChartData.map(exp => parseNumeric(getVal(exp, series.key))),
+                    borderColor: colors[yi % colors.length].border,
+                    backgroundColor: colors[yi % colors.length].bg,
+                    borderWidth: 2,
+                    pointRadius: 5,
+                    pointHoverRadius: 7,
+                    pointBackgroundColor: colors[yi % colors.length].border,
+                    spanGaps: true,
+                    tension: 0.25,
+                    fill: false,
+                    yAxisID: series.side === 'right' ? 'y1' : 'y'
+                }));
 
                 if (datasets.every(ds => ds.data.every(point => point === null))) {
                     alert("No valid numeric Y-axis data points found."); return;
@@ -442,39 +533,33 @@
                         responsive: true, maintainAspectRatio: false,
                         scales: {
                             x: { title: { display: true, text: getLabel(xAxisVal), font: { weight: 'bold', size: 13 } } },
-                            y: { title: { display: true, text: yAxes.length === 1 ? getLabel(yAxes[0]) : 'Value', font: { weight: 'bold', size: 13 } }, beginAtZero: true }
+                            y: { type: 'linear', position: 'left', title: { display: true, text: leftTitle, font: { weight: 'bold', size: 13 } }, beginAtZero: true },
+                            y1: { type: 'linear', position: 'right', display: rightChecked.length > 0, title: { display: rightChecked.length > 0, text: rightTitle, font: { weight: 'bold', size: 13 } }, beginAtZero: true, grid: { drawOnChartArea: false } }
                         },
                         plugins: {
                             legend: { position: 'top' },
-                            tooltip: {
-                                callbacks: {
-                                    title: items => items.length ? String(items[0].label) : '',
-                                    label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}`
-                                }
-                            }
+                            tooltip: { callbacks: { title: items => items.length ? String(items[0].label) : '', label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}` } }
                         }
                     }
                 });
             } else {
-                // Scatter chart: numeric X, one dataset per Y metric with all experiments as points  
                 const xKey = xAxisVal;
-                const datasets = yAxes.map((yKey, yi) => {
+                const datasets = selectedSeries.map((series, yi) => {
                     const data = [];
                     rawChartData.forEach(exp => {
-                        const xv = getVal(exp, xKey);
-                        const yv = getVal(exp, yKey);
-                        const numericX = parseNumeric(xv);
-                        const numericY = parseNumeric(yv);
-                        if (numericX !== null && numericY !== null) {
-                            data.push({ x: numericX, y: numericY, label: exp.label });
-                        }
+                        const numericX = parseNumeric(getVal(exp, xKey));
+                        const numericY = parseNumeric(getVal(exp, series.key));
+                        if (numericX !== null && numericY !== null) data.push({ x: numericX, y: numericY, label: exp.label });
                     });
                     return {
-                        label: getLabel(yKey),
+                        label: `${getLabel(series.key)} (${series.side === 'right' ? 'R' : 'L'})`,
                         data: data,
                         backgroundColor: colors[yi % colors.length].bg,
                         borderColor: colors[yi % colors.length].border,
-                        pointRadius: 8, pointHoverRadius: 12, borderWidth: 2
+                        pointRadius: 8,
+                        pointHoverRadius: 12,
+                        borderWidth: 2,
+                        yAxisID: series.side === 'right' ? 'y1' : 'y'
                     };
                 });
 
@@ -491,23 +576,18 @@
                         responsive: true, maintainAspectRatio: false,
                         scales: {
                             x: { type: 'linear', position: 'bottom', title: { display: true, text: getLabel(xKey), font: { weight: 'bold', size: 13 } } },
-                            y: { title: { display: true, text: yAxes.length === 1 ? getLabel(yAxes[0]) : 'Value', font: { weight: 'bold', size: 13 } } }
+                            y: { type: 'linear', position: 'left', title: { display: true, text: leftTitle, font: { weight: 'bold', size: 13 } } },
+                            y1: { type: 'linear', position: 'right', display: rightChecked.length > 0, title: { display: rightChecked.length > 0, text: rightTitle, font: { weight: 'bold', size: 13 } }, grid: { drawOnChartArea: false } }
                         },
                         plugins: {
                             legend: { position: 'top' },
-                            tooltip: {
-                                callbacks: {
-                                    label: ctx => {
-                                        const pt = ctx.raw;
-                                        return `${pt.label || ctx.dataset.label}: (${ctx.parsed.x}, ${ctx.parsed.y})`;
-                                    }
-                                }
-                            }
+                            tooltip: { callbacks: { label: ctx => { const pt = ctx.raw; return `${pt.label || ctx.dataset.label}: (${ctx.parsed.x}, ${ctx.parsed.y})`; } } }
                         }
                     }
                 });
             }
         });
+
     });
 </script>
 

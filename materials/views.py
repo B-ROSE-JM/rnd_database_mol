@@ -1,5 +1,6 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
+from django.utils.html import escape
 from .models import Material, MaterialImage, MaterialRawData
 
 def material_list(request):
@@ -90,6 +91,11 @@ def material_edit(request, pk):
         material.custom_attributes = custom_attrs
         
         material.save()
+
+        existing_image_ids = request.POST.getlist('existing_image_ids[]')
+        existing_image_descs = request.POST.getlist('existing_image_descs[]')
+        for image_id, desc in zip(existing_image_ids, existing_image_descs):
+            MaterialImage.objects.filter(id=image_id, material=material).update(description=(desc or '').strip())
         
         # Handle file deletions
         images_to_delete = request.POST.getlist('delete_image_ids[]')
@@ -137,11 +143,16 @@ def material_edit(request, pk):
             '<div style="display: flex; gap: 12px; align-items: center; padding: 8px; '
             'border: 1px solid var(--border-color); border-radius: 6px; background-color: white;">'
             '<img src="{}" style="height: 40px; border-radius: 4px;">'
-            '<span style="flex: 1; font-size: 0.875rem; color: var(--text-main);">Image #{}</span>'
+            '<div style="flex: 1; display: flex; flex-direction: column; gap: 6px;">'
+            '<span style="font-size: 0.875rem; color: var(--text-main);">Image #{}</span>'
+            '<input type="hidden" name="existing_image_ids[]" value="{}">'
+            '<input type="text" name="existing_image_descs[]" value="{}" placeholder="Image description" '
+            'style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">'
+            '</div>'
             '<label style="color: #EF4444; font-size: 0.875rem; display: flex; align-items: center; gap: 4px; cursor: pointer;">'
             '<input type="checkbox" name="delete_image_ids[]" value="{}"> Delete'
             '</label></div>'
-        ).format(img.image.url, i + 1, img.id)
+        ).format(img.image.url, i + 1, img.id, escape(img.description or ''), img.id)
     
     existing_raw_html = ''
     for rf in material.raw_files.all():

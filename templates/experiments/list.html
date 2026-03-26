@@ -75,6 +75,7 @@
                         {{ key|title }}
                     </th>
                     {% endfor %}
+                    <th style="padding: 12px 16px; font-weight: 500;" data-filter="num" data-col-key="porosity" data-col-label="Porosity (%)">Porosity (%)</th>
                     <th style="padding: 12px 16px; font-weight: 500;" data-filter="none" data-col-key="images" data-col-label="Image Data">Image Data</th>
                     <th style="padding: 12px 16px; font-weight: 500;" data-filter="none" data-col-key="raw_data" data-col-label="Raw Data">Raw Data</th>
                     <th style="padding: 12px 16px; font-weight: 500; text-align: right;" data-filter="none" data-column-locked="true" data-col-key="action" data-col-label="Action">Action</th>
@@ -83,13 +84,13 @@
                     <th></th><th></th><th></th>
                     {% for key in condition_keys %}<th></th>{% endfor %}
                     {% for key in result_keys %}<th></th>{% endfor %}
-                    <th></th><th></th><th></th>
+                    <th></th><th></th><th></th><th></th>
                 </tr>
                 <tr class="filter-row-range" style="display: none; background-color: #F3F4F6;">
                     <th></th><th></th><th></th>
                     {% for key in condition_keys %}<th></th>{% endfor %}
                     {% for key in result_keys %}<th></th>{% endfor %}
-                    <th></th><th></th><th></th>
+                    <th></th><th></th><th></th><th></th>
                 </tr>
             </thead>
             <tbody>
@@ -114,6 +115,17 @@
                         {% for k, v in exp.results.items %}{% if k == key %}<b>{{ v }}</b>{% endif %}{% endfor %}
                     </td>
                     {% endfor %}
+                    <td style="padding: 14px 16px;">
+                        {% if exp.analyzed_porosity_image_count %}
+                        <button type="button" class="porosity-trigger-btn"
+                            data-porosity-url="{% url 'experiments:porosity_images' exp.id %}"
+                            style="background:none;border:1px solid #FCD34D;color:#92400E;font-size:0.8125rem;font-weight:600;padding:6px 12px;border-radius:4px;cursor:pointer;">
+                            {{ exp.porosity_avg_percent|floatformat:2 }}%
+                        </button>
+                        {% else %}
+                        <span style="color: #9CA3AF;">-</span>
+                        {% endif %}
+                    </td>
                     <td style="padding: 14px 16px;">
                         {% if exp.images.all %}
                         <button type="button" class="gallery-trigger-btn"
@@ -169,6 +181,14 @@
         </div>
         <div id="gallery-counter" style="color:white;margin-top:50px;font-size:1.1rem;font-weight:500;"></div>
     </div>
+
+    <div id="porosity-modal" style="display:none;position:fixed;top:0;left:0;width:100vw;height:100vh;background-color:rgba(0,0,0,0.55);z-index:10000;justify-content:center;align-items:center;">
+        <div style="background-color:white;border-radius:8px;width:92%;max-width:760px;max-height:85vh;overflow:auto;padding:24px;box-shadow:0 10px 25px rgba(0,0,0,0.2);position:relative;">
+            <div style="position:absolute;top:16px;right:20px;cursor:pointer;color:#9CA3AF;font-size:1.5rem;" id="porosity-close">&times;</div>
+            <h3 style="margin-top:0;color:#111827;margin-bottom:16px;border-bottom:1px solid #E5E7EB;padding-bottom:12px;font-size:1.25rem;">Analyzed Porosity Images</h3>
+            <div id="porosity-list" style="display:flex;flex-direction:column;gap:12px;"></div>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -183,8 +203,8 @@ document.addEventListener('DOMContentLoaded', function () {
         triggerId: 'columns-toggle-btn',
         storageKey: 'columns_experiments_list',
         presets: [
-            { label: 'Core', columns: ['formulation', 'test_type', 'images', 'raw_data'] },
-            { label: 'Technical', columns: ['formulation', 'test_type', 'images', 'raw_data'], prefixes: ['condition_', 'result_'] },
+            { label: 'Core', columns: ['formulation', 'test_type', 'porosity', 'images', 'raw_data'] },
+            { label: 'Technical', columns: ['formulation', 'test_type', 'porosity', 'images', 'raw_data'], prefixes: ['condition_', 'result_'] },
             { label: 'All', key: '__all__' }
         ]
     });
@@ -318,6 +338,47 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('gallery-next').click();
         }
     });
+
+    const porosityModal = document.getElementById('porosity-modal');
+    const porosityList = document.getElementById('porosity-list');
+    document.querySelectorAll('.porosity-trigger-btn').forEach(function (button) {
+        button.addEventListener('click', async function () {
+            porosityList.innerHTML = '';
+            try {
+                const response = await fetch(this.dataset.porosityUrl || '');
+                const result = await response.json();
+                const items = (response.ok && result.status === 'success') ? (result.items || []) : [];
+                if (!items.length) {
+                    porosityList.innerHTML = '<div style="color:#6B7280;">No analyzed porosity images.</div>';
+                } else {
+                    items.forEach(function (item, index) {
+                        const row = document.createElement('div');
+                        row.style.cssText = 'display:flex;gap:14px;align-items:flex-start;padding:12px;border:1px solid #E5E7EB;border-radius:8px;background-color:#F9FAFB;';
+                        const previewUrl = item.overlay_url || item.url;
+                        row.innerHTML = `
+                            <div style="width:180px;max-width:32%;padding:8px;border:1px solid #E5E7EB;border-radius:8px;background-color:white;display:flex;align-items:center;justify-content:center;">
+                                <img src="${previewUrl}" style="max-width:100%;max-height:220px;width:auto;height:auto;object-fit:contain;border-radius:6px;display:block;">
+                            </div>
+                            <div style="flex:1;display:flex;flex-direction:column;gap:6px;">
+                                <div style="font-weight:600;color:#111827;">Image ${index + 1}${item.description ? ' - ' + item.description : ''}</div>
+                                <div style="font-size:0.875rem;color:#92400E;">Porosity: <strong>${Number(item.porosity_percent).toFixed(2)}%</strong></div>
+                                <div style="font-size:0.8125rem;color:#4B5563;">Pore Count: <strong>${item.pore_count ?? '-'}</strong></div>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    <a href="${previewUrl}" target="_blank" style="color:#4338CA;text-decoration:none;font-size:0.8125rem;">Open Overlay</a>
+                                </div>
+                            </div>
+                        `;
+                        porosityList.appendChild(row);
+                    });
+                }
+            } catch (error) {
+                porosityList.innerHTML = '<div style="color:#6B7280;">No analyzed porosity images.</div>';
+            }
+            porosityModal.style.display = 'flex';
+        });
+    });
+    document.getElementById('porosity-close').addEventListener('click', function () { porosityModal.style.display = 'none'; });
+    porosityModal.addEventListener('click', function (event) { if (event.target === porosityModal) porosityModal.style.display = 'none'; });
 });
 </script>
 {% endblock %}

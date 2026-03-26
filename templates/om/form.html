@@ -45,6 +45,19 @@
                 </datalist>
             </div>
 
+            <div style="margin-bottom: 16px;">
+                <label style="display: block; margin-bottom: 8px; font-weight: 500; font-size: 0.875rem;">SMILES</label>
+                <div style="display: flex; gap: 10px; align-items: center;">
+                    <input type="text" name="smiles" id="om-smiles-input" value="{{ om.smiles|default:'' }}"
+                        style="width: 100%; padding: 10px; border: 1px solid var(--border-color); border-radius: 6px;"
+                        placeholder="e.g. CC(=O)OC1=CC=CC=C1C(=O)O">
+                    <button type="button" id="om-smiles-preview-btn" class="btn-secondary" style="white-space: nowrap;" {% if not om.smiles %}disabled{% endif %}>
+                        View Structure
+                    </button>
+                </div>
+                <div style="margin-top: 6px; font-size: 0.75rem; color: var(--text-muted);">입력한 SMILES로 2D 분자 구조를 팝업에서 확인할 수 있습니다.</div>
+            </div>
+
             <div style="display: flex; gap: 16px; margin-bottom: 16px;">
                 <div style="flex: 1;">
                     <label style="display: block; margin-bottom: 8px; font-weight: 500; font-size: 0.875rem;">Estimated Cost ($ / kg)</label>
@@ -82,6 +95,7 @@
                             style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: #E5E7EB; color: #6B7280; cursor: not-allowed;">
                     </div>
                     <div style="width: 100px;">
+                        <input type="hidden" name="custom_types[]" value="{{ field.type }}">
                         <input type="text" value="{{ field.type|title }}" readonly
                             style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: #E5E7EB; color: #6B7280; cursor: not-allowed; text-align: center;">
                     </div>
@@ -163,6 +177,24 @@
         </div>
     </form>
 </div>
+
+<div id="smiles-preview-modal" style="display: none; position: fixed; inset: 0; background-color: rgba(15,23,42,0.72); z-index: 10020; justify-content: center; align-items: center; padding: 24px;">
+    <div style="width: min(720px, 96vw); background-color: white; border-radius: 12px; box-shadow: 0 20px 45px rgba(15,23,42,0.28); overflow: hidden;">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 18px 22px; border-bottom: 1px solid var(--border-color);">
+            <div>
+                <h3 style="margin: 0 0 4px;">SMILES Structure Preview</h3>
+                <p id="smiles-preview-canonical" style="margin: 0; font-size: 0.8125rem; color: var(--text-muted); word-break: break-all;"></p>
+            </div>
+            <button type="button" id="smiles-preview-close" style="border: none; background: none; color: #6B7280; font-size: 1.5rem; cursor: pointer;">&times;</button>
+        </div>
+        <div style="padding: 22px;">
+            <div id="smiles-preview-body" style="min-height: 320px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--border-color); border-radius: 10px; background-color: #F8FAFC; padding: 12px;">
+                <span style="color: var(--text-muted);">No structure loaded.</span>
+            </div>
+            <div id="smiles-preview-message" style="margin-top: 12px; font-size: 0.8125rem; color: #DC2626; display: none;"></div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
@@ -195,7 +227,7 @@
                     <input type="text" name="custom_keys[]" placeholder="Property Name (e.g. Viscosity)" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
                 </div>
                 <div style="width: 100px;">
-                    <select class="type-selector" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: white;">
+                    <select class="type-selector" name="custom_types[]" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: white;">
                         <option value="number" selected>Number</option>
                         <option value="text">Text</option>
                     </select>
@@ -241,6 +273,55 @@
             descInputName: 'image_descs[]',
             placeholderPrefix: 'Caption for',
             backgroundColor: '#F8FAFC'
+        });
+
+        const smilesInput = document.getElementById('om-smiles-input');
+        const smilesPreviewButton = document.getElementById('om-smiles-preview-btn');
+        const smilesPreviewModal = document.getElementById('smiles-preview-modal');
+        const smilesPreviewBody = document.getElementById('smiles-preview-body');
+        const smilesPreviewCanonical = document.getElementById('smiles-preview-canonical');
+        const smilesPreviewMessage = document.getElementById('smiles-preview-message');
+
+        function updateSmilesButtonState() {
+            smilesPreviewButton.disabled = !smilesInput.value.trim();
+        }
+
+        function closeSmilesPreview() {
+            smilesPreviewModal.style.display = 'none';
+        }
+
+        async function openSmilesPreview(smiles) {
+            if (!smiles) return;
+            smilesPreviewModal.style.display = 'flex';
+            smilesPreviewBody.innerHTML = '<span style="color: var(--text-muted);">Loading structure...</span>';
+            smilesPreviewCanonical.textContent = '';
+            smilesPreviewMessage.style.display = 'none';
+            try {
+                const response = await fetch('{% url "om:smiles_preview" %}?smiles=' + encodeURIComponent(smiles));
+                const result = await response.json();
+                if (!response.ok || result.status !== 'success') {
+                    smilesPreviewBody.innerHTML = '<span style="color: var(--text-muted);">Structure preview unavailable.</span>';
+                    smilesPreviewMessage.textContent = result.message || 'Failed to render structure.';
+                    smilesPreviewMessage.style.display = 'block';
+                    return;
+                }
+                smilesPreviewBody.innerHTML = result.svg;
+                smilesPreviewCanonical.textContent = 'Canonical SMILES: ' + result.canonical_smiles;
+            } catch (error) {
+                smilesPreviewBody.innerHTML = '<span style="color: var(--text-muted);">Structure preview unavailable.</span>';
+                smilesPreviewMessage.textContent = 'Failed to render structure.';
+                smilesPreviewMessage.style.display = 'block';
+            }
+        }
+
+        smilesInput.addEventListener('input', updateSmilesButtonState);
+        updateSmilesButtonState();
+        smilesPreviewButton.addEventListener('click', function () {
+            openSmilesPreview(smilesInput.value.trim());
+        });
+        document.getElementById('smiles-preview-close').addEventListener('click', closeSmilesPreview);
+        smilesPreviewModal.addEventListener('click', function (event) {
+            if (event.target === smilesPreviewModal) closeSmilesPreview();
         });
     });
 </script>

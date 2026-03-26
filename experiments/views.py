@@ -2,11 +2,15 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.db.models import Q, Max
 from django.utils import timezone
-from django.http import HttpResponse
+from django.utils.html import escape as html_escape
+from django.http import HttpResponse, JsonResponse
+from django.core.files.base import ContentFile
 from .models import Experiment, ExperimentImage, ExperimentRawData
 from formulations.models import Formulation
+from rnd_platform.porosity import analyze_porosity
 import csv
 import json
+import os
 from io import BytesIO
 from zipfile import ZipFile, ZIP_DEFLATED
 from xml.sax.saxutils import escape
@@ -35,6 +39,110 @@ def _collect_experiment_fields():
     cond_fields = [{'key': key, 'val': '', 'type': 'text'} for key in sorted(list(all_cond_keys))]
     res_fields = [{'key': key, 'val': '', 'type': 'text'} for key in sorted(list(all_res_keys))]
     return cond_fields, res_fields
+
+
+def _collect_edit_experiment_fields(experiment):
+    all_cond_keys = set()
+    all_res_keys = set()
+    for exp in Experiment.objects.all():
+        if isinstance(exp.conditions, dict):
+            all_cond_keys.update(exp.conditions.keys())
+        if isinstance(exp.results, dict):
+            all_res_keys.update(exp.results.keys())
+
+    cond_fields = []
+    for key in sorted(list(all_cond_keys)):
+        value = experiment.conditions.get(key, '') if isinstance(experiment.conditions, dict) else ''
+        input_type = 'number' if isinstance(value, (int, float)) and value != '' else 'text'
+        cond_fields.append({'key': key, 'val': value, 'type': input_type})
+
+    res_fields = []
+    for key in sorted(list(all_res_keys)):
+        value = experiment.results.get(key, '') if isinstance(experiment.results, dict) else ''
+        input_type = 'number' if isinstance(value, (int, float)) and value != '' else 'text'
+        res_fields.append({'key': key, 'val': value, 'type': input_type})
+    return cond_fields, res_fields
+
+
+def _build_existing_raw_html(experiment):
+    existing_raw_html = ''
+    for rf in experiment.raw_files.all():
+        existing_raw_html += (
+            '<div style="display: flex; gap: 12px; align-items: center; padding: 8px; '
+            'border: 1px solid var(--border-color); border-radius: 6px; background-color: white;">'
+            '<i class="fas fa-file-csv" style="color: #10B981; font-size: 1.5rem;"></i>'
+            '<span style="flex: 1; font-size: 0.875rem; color: var(--text-main);">{}</span>'
+            '<label style="color: #EF4444; font-size: 0.875rem; display: flex; align-items: center; gap: 4px; cursor: pointer;">'
+            '<input type="checkbox" name="delete_raw_ids[]" value="{}"> Delete'
+            '</label></div>'
+        ).format(rf.file.name, rf.id)
+    return existing_raw_html
+
+
+def _serialize_experiment_image(image):
+    overlay_url = image.porosity_overlay.url if image.porosity_overlay else ''
+    return {
+        'id': image.id,
+        'url': image.image.url,
+        'description': image.description or '',
+        'image_category': image.image_category,
+        'is_representative': image.is_representative,
+        'porosity_percent': image.porosity_percent,
+        'pore_count': image.pore_count,
+        'mean_pore_area_px': image.mean_pore_area_px,
+        'median_pore_area_px': image.median_pore_area_px,
+        'max_pore_area_px': image.max_pore_area_px,
+        'mean_equivalent_diameter_px': image.mean_equivalent_diameter_px,
+        'porosity_threshold_mode': image.porosity_threshold_mode,
+        'porosity_threshold_value': image.porosity_threshold_value,
+        'porosity_min_pore_area': image.porosity_min_pore_area,
+        'porosity_roi_x': image.porosity_roi_x,
+        'porosity_roi_y': image.porosity_roi_y,
+        'porosity_roi_width': image.porosity_roi_width,
+        'porosity_roi_height': image.porosity_roi_height,
+        'porosity_overlay_url': overlay_url,
+        'porosity_analyzed_at': image.porosity_analyzed_at.strftime('%Y-%m-%d %H:%M:%S') if image.porosity_analyzed_at else '',
+    }
+
+
+def _get_experiment_image_groups(experiment):
+    images = list(experiment.images.all().order_by('uploaded_at', 'id'))
+    porosity_images = [image for image in images if image.image_category == ExperimentImage.CATEGORY_POROSITY]
+    general_images = [image for image in images if image.image_category != ExperimentImage.CATEGORY_POROSITY]
+    return porosity_images, general_images
+
+
+def _save_experiment_uploaded_images(experiment, request):
+    upload_specs = [
+        ('porosity_image_files', 'porosity_image_descs[]', ExperimentImage.CATEGORY_POROSITY),
+        ('general_image_files', 'general_image_descs[]', ExperimentImage.CATEGORY_GENERAL),
+    ]
+    for file_key, desc_key, category in upload_specs:
+        files = request.FILES.getlist(file_key)
+        descriptions = request.POST.getlist(desc_key)
+        for index, image_file in enumerate(files):
+            description = descriptions[index].strip() if index < len(descriptions) else ''
+            ExperimentImage.objects.create(
+                experiment=experiment,
+                image=image_file,
+                description=description,
+                image_category=category,
+            )
+
+
+def _get_roi_payload(source):
+    roi = {}
+    for key in ['x', 'y', 'width', 'height']:
+        raw_value = source.get(key)
+        if raw_value in (None, ''):
+            continue
+        try:
+            roi[key] = max(int(raw_value), 0)
+        except (TypeError, ValueError):
+            continue
+    if roi.get('width', 0) > 0 and roi.get('height', 0) > 0:
+        return roi
+    return None
 
 
 def _serialize_experiment_payload(experiment):
@@ -254,6 +362,62 @@ def _formulation_ingredient_summary(formulation):
     ])
 
 
+def _build_experiment_porosity_summary(experiment):
+    porosity_images = [
+        image for image in experiment.images.all()
+        if image.image_category == ExperimentImage.CATEGORY_POROSITY
+    ]
+    analyzed_images = [
+        image for image in porosity_images
+        if image.porosity_percent is not None
+    ]
+    porosity_values = [float(image.porosity_percent) for image in analyzed_images]
+
+    value_labels = []
+    for index, image in enumerate(analyzed_images, start=1):
+        label = (image.description or '').strip()
+        if not label:
+            label = 'Image {}'.format(index)
+        value_labels.append('{}: {:.2f}%'.format(label, float(image.porosity_percent)))
+
+    return {
+        'porosity_image_count': len(porosity_images),
+        'analyzed_porosity_image_count': len(analyzed_images),
+        'porosity_avg_percent': round(sum(porosity_values) / len(porosity_values), 4) if porosity_values else None,
+        'porosity_min_percent': round(min(porosity_values), 4) if porosity_values else None,
+        'porosity_max_percent': round(max(porosity_values), 4) if porosity_values else None,
+        'porosity_values_percent': '; '.join(value_labels),
+    }
+
+
+def _attach_porosity_summary(experiment):
+    summary = _build_experiment_porosity_summary(experiment)
+    for key, value in summary.items():
+        setattr(experiment, key, value)
+    return experiment
+
+
+def _build_analyzed_porosity_images_payload(experiment):
+    return json.dumps(_collect_analyzed_porosity_images(experiment))
+
+
+def _collect_analyzed_porosity_images(experiment):
+    items = []
+    for image in experiment.images.all():
+        if image.image_category != ExperimentImage.CATEGORY_POROSITY:
+            continue
+        if image.porosity_percent is None:
+            continue
+        items.append({
+            'url': image.image.url,
+            'description': image.description or '',
+            'porosity_percent': round(float(image.porosity_percent), 4),
+            'pore_count': image.pore_count,
+            'overlay_url': image.porosity_overlay.url if image.porosity_overlay else '',
+        })
+    return items
+
+
 def _get_export_queryset(exp_ids):
     queryset = Experiment.objects.select_related('formulation').prefetch_related(
         'images',
@@ -294,11 +458,18 @@ def _build_flat_export_rows(experiments):
         'formulation_conditions_summary',
         'image_count',
         'raw_file_count',
+        'porosity_image_count',
+        'analyzed_porosity_image_count',
+        'porosity_avg_percent',
+        'porosity_min_percent',
+        'porosity_max_percent',
+        'porosity_values_percent',
     ] + ['condition__{}'.format(key) for key in condition_keys] + ['result__{}'.format(key) for key in result_keys]
 
     rows = [header]
     for experiment in experiments:
         formulation = experiment.formulation
+        porosity_summary = _build_experiment_porosity_summary(experiment)
         row = [
             experiment.id,
             experiment.evaluation_date,
@@ -316,6 +487,12 @@ def _build_flat_export_rows(experiments):
             _formulation_condition_summary(formulation),
             experiment.images.count(),
             experiment.raw_files.count(),
+            porosity_summary['porosity_image_count'],
+            porosity_summary['analyzed_porosity_image_count'],
+            porosity_summary['porosity_avg_percent'],
+            porosity_summary['porosity_min_percent'],
+            porosity_summary['porosity_max_percent'],
+            porosity_summary['porosity_values_percent'],
         ]
         row.extend([(experiment.conditions or {}).get(key, '') if isinstance(experiment.conditions, dict) else '' for key in condition_keys])
         row.extend([(experiment.results or {}).get(key, '') if isinstance(experiment.results, dict) else '' for key in result_keys])
@@ -354,6 +531,31 @@ def _build_multi_export_sheets(experiments):
         'ratio_or_amount',
         'unit',
     ]]
+    porosity_image_sheet = [[
+        'image_id',
+        'experiment_id',
+        'formulation_id',
+        'formulation_name',
+        'image_category',
+        'image_path',
+        'description',
+        'is_representative',
+        'porosity_percent',
+        'pore_count',
+        'mean_pore_area_px',
+        'median_pore_area_px',
+        'max_pore_area_px',
+        'mean_equivalent_diameter_px',
+        'threshold_mode',
+        'threshold_value',
+        'min_pore_area',
+        'roi_x',
+        'roi_y',
+        'roi_width',
+        'roi_height',
+        'analyzed_at',
+        'overlay_path',
+    ]]
 
     for formulation in linked_formulations:
         formulation_sheet.append([
@@ -381,10 +583,41 @@ def _build_multi_export_sheets(experiments):
                 ingredient.unit,
             ])
 
+    for experiment in experiments:
+        for image in experiment.images.all():
+            if image.image_category != ExperimentImage.CATEGORY_POROSITY:
+                continue
+            porosity_image_sheet.append([
+                image.id,
+                experiment.id,
+                experiment.formulation_id,
+                experiment.formulation.name,
+                image.image_category,
+                image.image.name,
+                image.description,
+                image.is_representative,
+                image.porosity_percent,
+                image.pore_count,
+                image.mean_pore_area_px,
+                image.median_pore_area_px,
+                image.max_pore_area_px,
+                image.mean_equivalent_diameter_px,
+                image.porosity_threshold_mode,
+                image.porosity_threshold_value,
+                image.porosity_min_pore_area,
+                image.porosity_roi_x,
+                image.porosity_roi_y,
+                image.porosity_roi_width,
+                image.porosity_roi_height,
+                image.porosity_analyzed_at.strftime('%Y-%m-%d %H:%M:%S') if image.porosity_analyzed_at else '',
+                image.porosity_overlay.name if image.porosity_overlay else '',
+            ])
+
     return [
         ('Experiments', experiments_sheet),
         ('Formulations', formulation_sheet),
         ('Formulation_Ingredients', ingredient_sheet),
+        ('Porosity_Images', porosity_image_sheet),
     ]
 
 def experiment_list(request):
@@ -409,6 +642,9 @@ def experiment_list(request):
     
     result_keys = sorted(list(result_keys))
     condition_keys = sorted(list(condition_keys))
+    for exp in experiments:
+        _attach_porosity_summary(exp)
+        exp.analyzed_porosity_images_json = _build_analyzed_porosity_images_payload(exp)
     
     return render(request, 'experiments/list.html', {
         'experiments': experiments,
@@ -477,12 +713,7 @@ def experiment_add(request):
             memo=memo
         )
         
-        # Process multiple images
-        images = request.FILES.getlist('image_files')
-        image_descs = request.POST.getlist('image_descs[]')
-        for i, img in enumerate(images):
-            desc = image_descs[i].strip() if i < len(image_descs) else ''
-            ExperimentImage.objects.create(experiment=experiment, image=img, description=desc)
+        _save_experiment_uploaded_images(experiment, request)
             
         # Process multiple raw data files
         raw_files = request.FILES.getlist('raw_data_files')
@@ -506,6 +737,9 @@ def experiment_add(request):
         'cond_fields': cond_fields,
         'res_fields': res_fields,
         'evaluation_date': '',
+        'porosity_images': [],
+        'general_images': [],
+        'existing_raw_html': '',
         'previous_experiment_json': _serialize_experiment_payload(
             Experiment.objects.order_by('-created_at').first()
         ),
@@ -617,19 +851,106 @@ def experiment_export(request):
     return response
 
 
+def experiment_image_analyze_porosity(request, image_id):
+    if request.method != 'POST':
+        return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=405)
+
+    image = get_object_or_404(ExperimentImage, pk=image_id)
+    if image.image_category != ExperimentImage.CATEGORY_POROSITY:
+        return JsonResponse({'status': 'error', 'message': 'Only porosity images can be analyzed.'}, status=400)
+
+    try:
+        payload = json.loads(request.body or '{}')
+    except json.JSONDecodeError:
+        return JsonResponse({'status': 'error', 'message': 'Invalid JSON payload.'}, status=400)
+
+    auto_threshold = payload.get('auto_threshold', True)
+    threshold_value = None if auto_threshold else payload.get('threshold_value')
+    min_pore_area = payload.get('min_pore_area', 20)
+    try:
+        min_pore_area = max(int(min_pore_area), 1)
+    except (TypeError, ValueError):
+        min_pore_area = 20
+
+    roi = _get_roi_payload(payload.get('roi') or {})
+
+    try:
+        result = analyze_porosity(
+            image_path=image.image.path,
+            threshold_value=threshold_value,
+            blur_kernel_size=5,
+            min_pore_area=min_pore_area,
+            morph_kernel_size=3,
+            roi=roi,
+            return_overlay_bytes=True,
+        )
+    except Exception as exc:
+        return JsonResponse({'status': 'error', 'message': str(exc)}, status=400)
+
+    overlay_bytes = result.pop('overlay_bytes', None)
+    if overlay_bytes:
+        overlay_name = 'analysis_exp{}_img{}.png'.format(image.experiment_id, image.id)
+        image.porosity_overlay.save(overlay_name, ContentFile(overlay_bytes), save=False)
+
+    image.porosity_percent = result.get('porosity_percent')
+    image.pore_count = result.get('pore_count')
+    image.mean_pore_area_px = result.get('mean_pore_area_px')
+    image.median_pore_area_px = result.get('median_pore_area_px')
+    image.max_pore_area_px = result.get('max_pore_area_px')
+    image.mean_equivalent_diameter_px = result.get('mean_equivalent_diameter_px')
+    image.porosity_threshold_mode = result.get('threshold_mode') or 'auto'
+    image.porosity_threshold_value = result.get('threshold_value')
+    image.porosity_min_pore_area = min_pore_area
+    image.porosity_analyzed_at = timezone.now()
+    image.porosity_roi_x = roi.get('x') if roi else None
+    image.porosity_roi_y = roi.get('y') if roi else None
+    image.porosity_roi_width = roi.get('width') if roi else None
+    image.porosity_roi_height = roi.get('height') if roi else None
+    image.save()
+
+    serialized = _serialize_experiment_image(image)
+    serialized.update({
+        'threshold_mode': result.get('threshold_mode'),
+        'roi': result.get('roi'),
+    })
+    return JsonResponse({'status': 'success', 'image': serialized})
+
+
+def experiment_porosity_images(request, pk):
+    experiment = get_object_or_404(
+        Experiment.objects.prefetch_related('images'),
+        pk=pk,
+    )
+    return JsonResponse({
+        'status': 'success',
+        'items': _collect_analyzed_porosity_images(experiment),
+    })
+
+
 def experiment_compare(request):
     exp_ids = request.GET.getlist('exp_ids')
     if not exp_ids:
         messages.warning(request, "No experiments selected for comparison.")
         return redirect('experiments:list')
         
-    experiments = Experiment.objects.filter(id__in=exp_ids).select_related('formulation').prefetch_related('images', 'raw_files')
-    
+    experiments = list(
+        Experiment.objects.filter(id__in=exp_ids)
+        .select_related('formulation')
+        .prefetch_related('images', 'raw_files')
+    )
+
     result_keys = set()
     condition_keys = set()
     chart_data = []
-    
+    porosity_keys = [
+        'analyzed_image_count',
+        'avg_percent',
+        'min_percent',
+        'max_percent',
+    ]
+
     for exp in experiments:
+        _attach_porosity_summary(exp)
         if isinstance(exp.results, dict):
             result_keys.update(exp.results.keys())
         if isinstance(exp.conditions, dict):
@@ -640,6 +961,12 @@ def experiment_compare(request):
             'label': f"Exp #{exp.id} ({exp.formulation.name})",
             'conditions': exp.conditions if isinstance(exp.conditions, dict) else {},
             'results': exp.results if isinstance(exp.results, dict) else {},
+            'porosity': {
+                'analyzed_image_count': exp.analyzed_porosity_image_count,
+                'avg_percent': exp.porosity_avg_percent,
+                'min_percent': exp.porosity_min_percent,
+                'max_percent': exp.porosity_max_percent,
+            },
         })
             
     import json
@@ -647,6 +974,7 @@ def experiment_compare(request):
         'experiments': experiments,
         'result_keys': sorted(list(result_keys)),
         'condition_keys': sorted(list(condition_keys)),
+        'porosity_keys': porosity_keys,
         'chart_data_json': json.dumps(chart_data)
     })
 
@@ -671,23 +999,7 @@ def experiment_edit(request, pk):
         except ValueError as exc:
             messages.error(request, str(exc))
             formulations = _get_formulation_queryset()
-            all_cond_keys = set()
-            all_res_keys = set()
-            for exp in Experiment.objects.all():
-                if isinstance(exp.conditions, dict):
-                    all_cond_keys.update(exp.conditions.keys())
-                if isinstance(exp.results, dict):
-                    all_res_keys.update(exp.results.keys())
-            cond_fields = []
-            for k in sorted(list(all_cond_keys)):
-                val = experiment.conditions.get(k, '') if isinstance(experiment.conditions, dict) else ''
-                input_type = 'number' if isinstance(val, (int, float)) and val != '' else 'text'
-                cond_fields.append({'key': k, 'val': val, 'type': input_type})
-            res_fields = []
-            for k in sorted(list(all_res_keys)):
-                val = experiment.results.get(k, '') if isinstance(experiment.results, dict) else ''
-                input_type = 'number' if isinstance(val, (int, float)) and val != '' else 'text'
-                res_fields.append({'key': k, 'val': val, 'type': input_type})
+            cond_fields, res_fields = _collect_edit_experiment_fields(experiment)
             existing_images_html = ''
             for i, img in enumerate(experiment.images.all()):
                 checked = 'checked' if img.is_representative else ''
@@ -714,6 +1026,7 @@ def experiment_edit(request, pk):
                     '<input type="checkbox" name="delete_raw_ids[]" value="{}"> Delete'
                     '</label></div>'
                 ).format(rf.file.name, rf.id)
+            porosity_images, general_images = _get_experiment_image_groups(experiment)
             return render(request, 'experiments/form.html', {
                 'experiment': experiment,
                 'formulations': formulations,
@@ -721,6 +1034,8 @@ def experiment_edit(request, pk):
                 'selected_formulation_id': experiment.formulation_id or '',
                 'cond_fields': cond_fields,
                 'res_fields': res_fields,
+                'porosity_images': porosity_images,
+                'general_images': general_images,
                 'existing_images_html': existing_images_html,
                 'existing_raw_html': existing_raw_html,
             })
@@ -755,6 +1070,11 @@ def experiment_edit(request, pk):
         experiment.memo = request.POST.get('memo', '')
                 
         experiment.save()
+
+        existing_image_ids = request.POST.getlist('existing_image_ids[]')
+        existing_image_descs = request.POST.getlist('existing_image_descs[]')
+        for image_id, desc in zip(existing_image_ids, existing_image_descs):
+            ExperimentImage.objects.filter(id=image_id, experiment=experiment).update(description=(desc or '').strip())
         
         ExperimentImage.objects.filter(experiment=experiment).update(is_representative=False)
         rep_ids = request.POST.getlist('representative_image_ids[]')
@@ -770,12 +1090,7 @@ def experiment_edit(request, pk):
         if raw_to_delete:
             ExperimentRawData.objects.filter(id__in=raw_to_delete, experiment=experiment).delete()
         
-        # Process multiple images (new ones)
-        images = request.FILES.getlist('image_files')
-        image_descs = request.POST.getlist('image_descs[]')
-        for i, img in enumerate(images):
-            desc = image_descs[i].strip() if i < len(image_descs) else ''
-            ExperimentImage.objects.create(experiment=experiment, image=img, description=desc)
+        _save_experiment_uploaded_images(experiment, request)
             
         # Process multiple raw data files (new ones)
         raw_files = request.FILES.getlist('raw_data_files')
@@ -789,27 +1104,8 @@ def experiment_edit(request, pk):
         
     formulations = _get_formulation_queryset()
     
-    # Get previously used condition keys and result keys for pre-population
-    all_cond_keys = set()
-    all_res_keys = set()
-    
-    for exp in Experiment.objects.all():
-        if isinstance(exp.conditions, dict):
-            all_cond_keys.update(exp.conditions.keys())
-        if isinstance(exp.results, dict):
-            all_res_keys.update(exp.results.keys())
-            
-    cond_fields = []
-    for k in sorted(list(all_cond_keys)):
-        val = experiment.conditions.get(k, '') if isinstance(experiment.conditions, dict) else ''
-        input_type = 'number' if isinstance(val, (int, float)) and val != '' else 'text'
-        cond_fields.append({'key': k, 'val': val, 'type': input_type})
-        
-    res_fields = []
-    for k in sorted(list(all_res_keys)):
-        val = experiment.results.get(k, '') if isinstance(experiment.results, dict) else ''
-        input_type = 'number' if isinstance(val, (int, float)) and val != '' else 'text'
-        res_fields.append({'key': k, 'val': val, 'type': input_type})
+    cond_fields, res_fields = _collect_edit_experiment_fields(experiment)
+    porosity_images, general_images = _get_experiment_image_groups(experiment)
     
     # Pre-render existing files HTML to avoid VSCode formatter breaking template tags
     existing_images_html = ''
@@ -819,14 +1115,19 @@ def experiment_edit(request, pk):
             '<div style="display: flex; gap: 12px; align-items: center; padding: 8px; '
             'border: 1px solid var(--border-color); border-radius: 6px; background-color: white;">'
             '<img src="{}" style="height: 40px; border-radius: 4px;">'
-            '<span style="flex: 1; font-size: 0.875rem; color: var(--text-main);">Image #{}</span>'
+            '<div style="flex: 1; display: flex; flex-direction: column; gap: 6px;">'
+            '<span style="font-size: 0.875rem; color: var(--text-main);">Image #{}</span>'
+            '<input type="hidden" name="existing_image_ids[]" value="{}">'
+            '<input type="text" name="existing_image_descs[]" value="{}" placeholder="Image description" '
+            'style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">'
+            '</div>'
             '<label style="color: #047857; font-size: 0.875rem; display: flex; align-items: center; gap: 4px; cursor: pointer; margin-right: 12px;">'
             '<input type="checkbox" name="representative_image_ids[]" value="{}" {}> 대표 이미지 지정'
             '</label>'
             '<label style="color: #EF4444; font-size: 0.875rem; display: flex; align-items: center; gap: 4px; cursor: pointer;">'
             '<input type="checkbox" name="delete_image_ids[]" value="{}"> Delete'
             '</label></div>'
-        ).format(img.image.url, i + 1, img.id, checked, img.id)
+        ).format(img.image.url, i + 1, img.id, html_escape(img.description or ''), img.id, checked, img.id)
     
     existing_raw_html = ''
     for rf in experiment.raw_files.all():
@@ -847,6 +1148,8 @@ def experiment_edit(request, pk):
         'selected_formulation_id': experiment.formulation_id or '',
         'cond_fields': cond_fields,
         'res_fields': res_fields,
+        'porosity_images': porosity_images,
+        'general_images': general_images,
         'existing_images_html': existing_images_html,
         'existing_raw_html': existing_raw_html
     })
