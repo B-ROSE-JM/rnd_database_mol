@@ -422,6 +422,7 @@ document.addEventListener('DOMContentLoaded', function () {
         cost_per_kg: 'number',
         cost: 'number'
     };
+    Object.assign(fixedBatchTypes, {{ existing_custom_type_map_json|safe }});
     [
         {% if slot_config %}
             {% if slot_config.slot_1_name %}'{{ slot_config.slot_1_name|escapejs }}',{% endif %}

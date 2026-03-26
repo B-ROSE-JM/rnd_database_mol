@@ -17,13 +17,19 @@ def om_list(request):
             custom_keys.update(mat.custom_attributes.keys())
             
     config = SearchSlotConfig.objects.filter(category='om').first()
-    
+    _, custom_type_map = _collect_custom_key_types(om)
+    existing_custom_type_map = {
+        _normalize_batch_key(key): field_type
+        for key, field_type in custom_type_map.items()
+    }
+
     custom_keys = sorted(list(custom_keys))
-    
+
     return render(request, 'om/list.html', {
         'om': om,
         'custom_keys': custom_keys,
-        'slot_config': config
+        'slot_config': config,
+        'existing_custom_type_map_json': json.dumps(existing_custom_type_map),
     })
 
 def _normalize_batch_key(value):
@@ -71,6 +77,29 @@ def _collect_custom_key_types(queryset):
             if inferred_type == 'number' or key not in type_map:
                 type_map[key] = inferred_type
     return all_keys, type_map
+
+
+def _merge_locked_column_types(config, column_types, existing_type_map):
+    normalized_types = {}
+    if isinstance(column_types, dict):
+        for key, field_type in column_types.items():
+            normalized_types[_normalize_batch_key(key)] = 'number' if field_type == 'number' else 'text'
+
+    if config:
+        for slot_name in [
+            config.slot_1_name,
+            config.slot_2_name,
+            config.slot_3_name,
+            config.slot_4_name,
+            config.slot_5_name,
+        ]:
+            if slot_name:
+                normalized_types[_normalize_batch_key(slot_name)] = 'number'
+
+    for key, field_type in existing_type_map.items():
+        normalized_types[_normalize_batch_key(key)] = 'number' if field_type == 'number' else 'text'
+
+    return normalized_types
 
 def _parse_slots(config, keys, values, types=None):
     slot_names = {}
@@ -362,7 +391,8 @@ def om_batch_import(request):
             data = json.loads(request.body)
             materials_data = data.get('materials', [])
             config = SearchSlotConfig.objects.filter(category='om').first()
-            column_types = data.get('column_types', {})
+            _, existing_type_map = _collect_custom_key_types(OrganicMaterial.objects.all())
+            column_types = _merge_locked_column_types(config, data.get('column_types', {}), existing_type_map)
             
             created_count = 0
             for item in materials_data:

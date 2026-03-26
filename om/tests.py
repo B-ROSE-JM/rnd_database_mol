@@ -1,5 +1,9 @@
+import json
+
 from django.test import TestCase
 from django.urls import reverse
+
+from .models import OrganicMaterial
 
 
 class OMSmilesPreviewTests(TestCase):
@@ -16,3 +20,29 @@ class OMSmilesPreviewTests(TestCase):
         self.assertEqual(response.status_code, 400)
         payload = response.json()
         self.assertEqual(payload['status'], 'error')
+
+
+class OMBatchImportTypeLockTests(TestCase):
+    def test_existing_custom_column_type_remains_locked_during_batch_import(self):
+        OrganicMaterial.objects.create(
+            name='Existing OM',
+            material_type='Binder',
+            custom_attributes={'Viscosity': 12.5},
+        )
+
+        response = self.client.post(
+            reverse('om:batch_import'),
+            data=json.dumps({
+                'materials': [{
+                    'name': 'Imported OM',
+                    'material_type': 'Binder',
+                    'custom_attributes': {'viscosity': 'not-a-number'},
+                }],
+                'column_types': {'viscosity': 'text'},
+            }),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        created = OrganicMaterial.objects.get(name='Imported OM')
+        self.assertEqual(created.custom_attributes, {})
