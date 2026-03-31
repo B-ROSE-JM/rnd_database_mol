@@ -284,10 +284,22 @@
         <!-- Topbar -->
         <header class="topbar">
             <div>
-                <span style="color: var(--text-muted);">Welcome back, R&D Team</span>
+                {% if request.user.is_authenticated %}
+                <span style="color: var(--text-muted);">Welcome back, {{ request.user.username }}</span>
+                {% else %}
+                <span style="color: var(--text-muted);">Welcome to R&D Platform</span>
+                {% endif %}
             </div>
-            <div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+                {% if request.user.is_authenticated %}
+                <a href="{% url 'logout' %}" class="btn-secondary" style="background-color: #6B7280;">Logout</a>
+                {% else %}
+                <a href="{% url 'signup' %}" class="btn-secondary" style="background-color: #0F766E;">Sign Up</a>
+                <a href="{% url 'login' %}" class="btn-primary">Login</a>
+                {% endif %}
+                {% if request.user.is_staff %}
                 <a href="/admin" class="btn-primary" style="background-color: #374151;">Admin Panel</a>
+                {% endif %}
             </div>
         </header>
 

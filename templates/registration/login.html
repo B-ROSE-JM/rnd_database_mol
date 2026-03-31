@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+
+{% block title %}Login - R&D Platform{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 520px; margin: 24px auto;">
+    <h1 class="page-title" style="margin-bottom: 12px;">Login</h1>
+    <p style="color: var(--text-muted); margin-bottom: 16px;">Sign in to access OM/MM/Formulations/Experiments pages.</p>
+
+    <form method="post" style="display: flex; flex-direction: column; gap: 12px;">
+        {% csrf_token %}
+        <div>
+            <label for="id_username" style="display: block; margin-bottom: 6px; font-weight: 600;">Username</label>
+            <input id="id_username" type="text" name="username" required
+                style="width: 100%; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 6px;">
+        </div>
+        <div>
+            <label for="id_password" style="display: block; margin-bottom: 6px; font-weight: 600;">Password</label>
+            <input id="id_password" type="password" name="password" required
+                style="width: 100%; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 6px;">
+        </div>
+        {% if form.errors %}
+        <div style="color: #B91C1C; font-size: 0.875rem;">Invalid username or password.</div>
+        {% endif %}
+        <button type="submit" class="btn-primary" style="width: 100%;">Login</button>
+    </form>
+
+    <div style="margin-top: 12px; font-size: 0.875rem; color: var(--text-muted); text-align: center;">
+        No account yet?
+        <a href="{% url 'signup' %}" style="color: var(--primary-color); font-weight: 600; text-decoration: none;">Sign Up</a>
+    </div>
+</div>
+{% endblock %}

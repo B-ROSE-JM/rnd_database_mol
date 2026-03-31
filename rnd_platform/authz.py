@@ -6,7 +6,7 @@ from django.core.exceptions import PermissionDenied
 
 def require_permission(permission_codename):
     def decorator(view_func):
-        @login_required(login_url='/admin/login/')
+        @login_required(login_url='/login/')
         @wraps(view_func)
         def wrapped(request, *args, **kwargs):
             if not request.user.has_perm(permission_codename):
