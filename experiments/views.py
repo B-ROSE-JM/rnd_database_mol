@@ -9,6 +9,7 @@ from django.core.files.base import ContentFile
 from .models import Experiment, ExperimentImage, ExperimentRawData
 from formulations.models import Formulation
 from rnd_platform.porosity import analyze_porosity
+from rnd_platform.authz import require_permission
 import csv
 import json
 import os
@@ -621,6 +622,7 @@ def _build_multi_export_sheets(experiments):
         ('Porosity_Images', porosity_image_sheet),
     ]
 
+@require_permission('experiments.view_experiment')
 def experiment_list(request):
     query = request.GET.get('q', '').strip()
     page_size = 50 if request.GET.get('page_size') == '50' else 20
@@ -663,6 +665,7 @@ def experiment_list(request):
         'page_query': page_query,
     })
 
+@require_permission('experiments.add_experiment')
 def experiment_add(request):
     if request.method == 'POST':
         formulation_id = request.POST.get('formulation_id')
@@ -757,6 +760,7 @@ def experiment_add(request):
     })
 
 
+@require_permission('experiments.add_experiment')
 def experiment_batch_add(request):
     formulations = _get_formulation_queryset()
 
@@ -838,6 +842,7 @@ def experiment_batch_add(request):
     })
 
 
+@require_permission('experiments.view_experiment')
 def experiment_export(request):
     export_format = (request.GET.get('format') or 'flat').strip().lower()
     exp_ids = [exp_id for exp_id in request.GET.getlist('exp_ids') if str(exp_id).strip()]
@@ -862,6 +867,7 @@ def experiment_export(request):
     return response
 
 
+@require_permission('experiments.change_experiment')
 def experiment_image_analyze_porosity(request, image_id):
     if request.method != 'POST':
         return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=405)
@@ -927,6 +933,7 @@ def experiment_image_analyze_porosity(request, image_id):
     return JsonResponse({'status': 'success', 'image': serialized})
 
 
+@require_permission('experiments.view_experiment')
 def experiment_porosity_images(request, pk):
     experiment = get_object_or_404(
         Experiment.objects.prefetch_related('images'),
@@ -938,6 +945,7 @@ def experiment_porosity_images(request, pk):
     })
 
 
+@require_permission('experiments.view_experiment')
 def experiment_compare(request):
     exp_ids = request.GET.getlist('exp_ids')
     if not exp_ids:
@@ -989,6 +997,7 @@ def experiment_compare(request):
         'chart_data_json': json.dumps(chart_data)
     })
 
+@require_permission('experiments.delete_experiment')
 def experiment_delete(request, pk):
     if request.method != 'POST':
         messages.error(request, 'Delete must be requested with POST.')
@@ -999,6 +1008,7 @@ def experiment_delete(request, pk):
     messages.success(request, 'Experiment deleted successfully.')
     return redirect('experiments:list')
 
+@require_permission('experiments.change_experiment')
 def experiment_edit(request, pk):
     experiment = get_object_or_404(Experiment, pk=pk)
 

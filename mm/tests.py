@@ -1,5 +1,6 @@
 import json
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
@@ -7,6 +8,14 @@ from .models import MetalMaterial
 
 
 class MMBatchImportTypeLockTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_superuser(
+            username='mm_batch_admin',
+            email='mm_batch_admin@example.com',
+            password='test-pass-123',
+        )
+        self.client.force_login(user)
+
     def test_existing_custom_column_type_remains_locked_during_batch_import(self):
         MetalMaterial.objects.create(
             name='Existing MM',

@@ -2,7 +2,9 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.utils.html import escape
 from .models import Material, MaterialImage, MaterialRawData
+from rnd_platform.authz import require_permission
 
+@require_permission('materials.view_material')
 def material_list(request):
     materials = Material.objects.prefetch_related('images', 'raw_files').all().order_by('-created_at')
     
@@ -19,6 +21,7 @@ def material_list(request):
         'custom_keys': custom_keys
     })
 
+@require_permission('materials.add_material')
 def material_add(request):
     if request.method == 'POST':
         name = request.POST.get('name')
@@ -74,6 +77,7 @@ def material_add(request):
         'existing_types': existing_types
     })
 
+@require_permission('materials.change_material')
 def material_edit(request, pk):
     material = get_object_or_404(Material, pk=pk)
 
@@ -175,6 +179,7 @@ def material_edit(request, pk):
     })
 
 
+@require_permission('materials.delete_material')
 def material_delete(request, pk):
     if request.method != 'POST':
         messages.error(request, 'Delete must be requested with POST.')

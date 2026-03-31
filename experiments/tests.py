@@ -3,6 +3,7 @@ import tempfile
 
 import cv2
 import numpy as np
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
@@ -40,6 +41,13 @@ class PorosityAnalysisTests(SimpleTestCase):
 @override_settings(MEDIA_ROOT=tempfile.gettempdir())
 class ExperimentPorosityIntegrationTests(TestCase):
     def setUp(self):
+        user = get_user_model().objects.create_superuser(
+            username='exp_admin',
+            email='exp_admin@example.com',
+            password='test-pass-123',
+        )
+        self.client.force_login(user)
+
         self.material = Material.objects.create(name='Cu Powder', material_type='mm')
         self.formulation = Formulation.objects.create(name='F-1', manufacture_date='26-03-26')
         FormulationIngredient.objects.create(

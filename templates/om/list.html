@@ -30,7 +30,9 @@
         <p class="page-description">Manage organic material records, search slots, and attached source files.</p>
     </div>
     <div class="page-actions">
+        {% if perms.om.add_organicmaterial %}
         <a href="{% url 'om:add' %}" class="btn-primary">+ Add Organic Material</a>
+        {% endif %}
     </div>
 </div>
 
@@ -49,18 +51,22 @@
         <button type="button" id="columns-toggle-btn" class="btn-secondary">
             <i class="fas fa-table-columns"></i> Columns
         </button>
+        {% if perms.om.add_organicmaterial %}
         <button id="om-batch-import-btn" class="btn-success">
             <i class="fas fa-file-excel"></i> Batch Add (Excel Paste)
         </button>
+        {% endif %}
         <button type="button" id="om-export-all-btn" class="btn-secondary">
             <i class="fas fa-file-export"></i> Export All
         </button>
         <button type="button" id="om-export-selected-btn" class="btn-success" disabled style="opacity: 0.5;">
             <i class="fas fa-file-excel"></i> Export Selected
         </button>
+        {% if perms.om.delete_organicmaterial %}
         <button id="om-batch-delete-btn" class="btn-link-danger" style="display: none; padding: 8px 0;">
             Delete Selected (<span id="om-selected-count">0</span>)
         </button>
+        {% endif %}
     </div>
     <table id="data-table" style="width: 100%; border-collapse: collapse; text-align: left;">
         <thead style="background-color: #F9FAFB; color: var(--text-muted); font-size: 0.875rem; border-bottom: 1px solid var(--border-color);">
@@ -179,11 +185,15 @@
                     {% else %}<span style="color: #9CA3AF; font-size: 0.875rem; font-style: italic;">No files</span>{% endif %}
                 </td>
                 <td style="padding: 14px 16px; text-align: right;">
+                    {% if perms.om.change_organicmaterial %}
                     <a href="{% url 'om:edit' mat.id %}" style="color: var(--primary-color); text-decoration: none; font-weight: 500; margin-right: 12px;">Edit</a>
+                    {% endif %}
+                    {% if perms.om.delete_organicmaterial %}
                     <form method="post" action="{% url 'om:delete' mat.id %}" class="inline-action-form" onsubmit="return confirm('Delete this organic material?');">
                         {% csrf_token %}
                         <button type="submit" class="btn-link-danger" style="font-weight: 500;">Delete</button>
                     </form>
+                    {% endif %}
                 </td>
             </tr>
             {% endfor %}

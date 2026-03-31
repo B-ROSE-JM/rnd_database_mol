@@ -261,12 +261,20 @@
         </div>
         <nav class="sidebar-nav">
             <a href="/" class="nav-item {% if request.path == '/' %}active{% endif %}">Dashboard</a>
+            {% if perms.om.view_organicmaterial %}
             <a href="/om/" class="nav-item {% if '/om/' in request.path %}active{% endif %}">Organic Materials (OM)</a>
+            {% endif %}
+            {% if perms.mm.view_metalmaterial %}
             <a href="/mm/" class="nav-item {% if '/mm/' in request.path %}active{% endif %}">Metal Materials (MM)</a>
+            {% endif %}
+            {% if perms.formulations.view_formulation %}
             <a href="/formulations/"
                 class="nav-item {% if '/formulations/' in request.path %}active{% endif %}">Formulations</a>
+            {% endif %}
+            {% if perms.experiments.view_experiment %}
             <a href="/experiments/"
                 class="nav-item {% if '/experiments/' in request.path %}active{% endif %}">Experiments</a>
+            {% endif %}
             <a href="#" class="nav-item">Auto Reports</a>
         </nav>
     </aside>

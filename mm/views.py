@@ -8,7 +8,9 @@ from .models import MetalMaterial, MMImage, MMRawData
 from materials.models import SearchSlotConfig
 from django.utils import timezone
 from rnd_platform.xlsx_export import build_xlsx_bytes
+from rnd_platform.authz import require_permission
 
+@require_permission('mm.view_metalmaterial')
 def mm_list(request):
     page_size = 50 if request.GET.get('page_size') == '50' else 20
     mm_queryset = MetalMaterial.objects.prefetch_related('images', 'raw_files').all().order_by('-id')
@@ -128,6 +130,7 @@ def _parse_slots(config, keys, values, types=None):
     
     return custom_attrs, slot_values
 
+@require_permission('mm.add_metalmaterial')
 def mm_add(request):
     config = SearchSlotConfig.objects.filter(category='mm').first()
     
@@ -202,6 +205,7 @@ def mm_add(request):
         'existing_types': existing_types
     })
 
+@require_permission('mm.change_metalmaterial')
 def mm_edit(request, pk):
     mm = get_object_or_404(MetalMaterial, pk=pk)
     config = SearchSlotConfig.objects.filter(category='mm').first()
@@ -334,6 +338,7 @@ def mm_edit(request, pk):
         'existing_raw_html': existing_raw_html
     })
 
+@require_permission('mm.add_metalmaterial')
 def mm_batch_import(request):
     if request.method == 'POST':
         try:
@@ -384,6 +389,7 @@ def mm_batch_import(request):
             return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=405)
 
+@require_permission('mm.delete_metalmaterial')
 def mm_batch_delete(request):
     if request.method == 'POST':
         try:
@@ -401,6 +407,7 @@ def mm_batch_delete(request):
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=405)
 
 
+@require_permission('mm.delete_metalmaterial')
 def mm_delete(request, pk):
     if request.method != 'POST':
         messages.error(request, 'Delete must be requested with POST.')
@@ -414,6 +421,7 @@ def mm_delete(request, pk):
     return redirect('mm:list')
 
 
+@require_permission('mm.view_metalmaterial')
 def mm_export(request):
     mat_ids = request.GET.getlist('mat_ids')
     queryset = MetalMaterial.objects.prefetch_related('images', 'raw_files').all().order_by('-created_at')

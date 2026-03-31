@@ -9,6 +9,7 @@ from materials.models import Material
 from om.models import OrganicMaterial
 from mm.models import MetalMaterial
 from rnd_platform.xlsx_export import build_xlsx_bytes
+from rnd_platform.authz import require_permission
 
 
 def _normalize_short_date(raw_value):
@@ -234,6 +235,7 @@ def _build_formulation_ingredient_sheet(formulations):
             ])
     return rows
 
+@require_permission('formulations.view_formulation')
 def formulation_list(request):
     page_size = 50 if request.GET.get('page_size') == '50' else 20
     formulations_queryset = Formulation.objects.prefetch_related('ingredients__material').all().order_by('-id')
@@ -260,6 +262,7 @@ def formulation_list(request):
         'page_query': page_query,
     })
 
+@require_permission('formulations.add_formulation')
 def formulation_add(request):
     if request.method == 'POST':
         name = request.POST.get('name')
@@ -349,6 +352,7 @@ def formulation_add(request):
         ),
     })
 
+@require_permission('formulations.change_formulation')
 def formulation_edit(request, pk):
     formulation = get_object_or_404(Formulation, pk=pk)
 
@@ -459,6 +463,7 @@ def formulation_edit(request, pk):
     })
 
 
+@require_permission('formulations.delete_formulation')
 def formulation_delete(request, pk):
     if request.method != 'POST':
         messages.error(request, 'Delete must be requested with POST.')
@@ -470,6 +475,7 @@ def formulation_delete(request, pk):
     return redirect('formulations:list')
 
 
+@require_permission('formulations.view_formulation')
 def formulation_export(request):
     formulation_ids = request.GET.getlist('formulation_ids')
     formulations = list(_get_formulation_export_queryset(formulation_ids))

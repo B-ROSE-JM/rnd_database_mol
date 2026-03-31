@@ -8,7 +8,9 @@ from .models import OrganicMaterial, OMImage, OMRawData
 from materials.models import SearchSlotConfig
 from django.utils import timezone
 from rnd_platform.xlsx_export import build_xlsx_bytes
+from rnd_platform.authz import require_permission
 
+@require_permission('om.view_organicmaterial')
 def om_list(request):
     page_size = 50 if request.GET.get('page_size') == '50' else 20
     om_queryset = OrganicMaterial.objects.prefetch_related('images', 'raw_files').all().order_by('-id')
@@ -156,6 +158,7 @@ def _parse_slots(config, keys, values, types=None):
     return custom_attrs, slot_values
 
 
+@require_permission('om.view_organicmaterial')
 def om_smiles_preview(request):
     smiles = request.GET.get('smiles', '')
     try:
@@ -172,6 +175,7 @@ def om_smiles_preview(request):
     })
 
 
+@require_permission('om.view_organicmaterial')
 def om_smiles_preview_by_material(request, pk):
     material = get_object_or_404(OrganicMaterial, pk=pk)
     try:
@@ -187,6 +191,7 @@ def om_smiles_preview_by_material(request, pk):
         'svg': svg,
     })
 
+@require_permission('om.add_organicmaterial')
 def om_add(request):
     config = SearchSlotConfig.objects.filter(category='om').first()
     
@@ -263,6 +268,7 @@ def om_add(request):
         'existing_types': existing_types
     })
 
+@require_permission('om.change_organicmaterial')
 def om_edit(request, pk):
     om = get_object_or_404(OrganicMaterial, pk=pk)
     config = SearchSlotConfig.objects.filter(category='om').first()
@@ -396,6 +402,7 @@ def om_edit(request, pk):
         'existing_raw_html': existing_raw_html
     })
 
+@require_permission('om.add_organicmaterial')
 def om_batch_import(request):
     if request.method == 'POST':
         try:
@@ -447,6 +454,7 @@ def om_batch_import(request):
             return JsonResponse({'status': 'error', 'message': str(e)}, status=400)
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=405)
 
+@require_permission('om.delete_organicmaterial')
 def om_batch_delete(request):
     if request.method == 'POST':
         try:
@@ -464,6 +472,7 @@ def om_batch_delete(request):
     return JsonResponse({'status': 'error', 'message': 'Invalid request method.'}, status=405)
 
 
+@require_permission('om.delete_organicmaterial')
 def om_delete(request, pk):
     if request.method != 'POST':
         messages.error(request, 'Delete must be requested with POST.')
@@ -477,6 +486,7 @@ def om_delete(request, pk):
     return redirect('om:list')
 
 
+@require_permission('om.view_organicmaterial')
 def om_export(request):
     mat_ids = request.GET.getlist('mat_ids')
     queryset = OrganicMaterial.objects.prefetch_related('images', 'raw_files').all().order_by('-created_at')

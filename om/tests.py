@@ -1,5 +1,6 @@
 import json
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
@@ -7,6 +8,14 @@ from .models import OrganicMaterial
 
 
 class OMSmilesPreviewTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_superuser(
+            username='om_admin',
+            email='om_admin@example.com',
+            password='test-pass-123',
+        )
+        self.client.force_login(user)
+
     def test_smiles_preview_returns_svg_for_valid_smiles(self):
         response = self.client.get(reverse('om:smiles_preview'), {'smiles': 'CCO'})
         self.assertEqual(response.status_code, 200)
@@ -23,6 +32,14 @@ class OMSmilesPreviewTests(TestCase):
 
 
 class OMBatchImportTypeLockTests(TestCase):
+    def setUp(self):
+        user = get_user_model().objects.create_superuser(
+            username='om_batch_admin',
+            email='om_batch_admin@example.com',
+            password='test-pass-123',
+        )
+        self.client.force_login(user)
+
     def test_existing_custom_column_type_remains_locked_during_batch_import(self):
         OrganicMaterial.objects.create(
             name='Existing OM',
