@@ -4,6 +4,7 @@ import json
 from django.http import JsonResponse, HttpResponse
 from django.utils.html import escape
 from django.core.paginator import Paginator
+from django.db.models import Q
 from .models import MetalMaterial, MMImage, MMRawData
 from materials.models import SearchSlotConfig
 from django.utils import timezone
@@ -13,7 +14,14 @@ from rnd_platform.authz import require_permission
 @require_permission('mm.view_metalmaterial')
 def mm_list(request):
     page_size = 50 if request.GET.get('page_size') == '50' else 20
+    query = request.GET.get('q', '').strip()
     mm_queryset = MetalMaterial.objects.prefetch_related('images', 'raw_files').all().order_by('-id')
+    if query:
+        mm_queryset = mm_queryset.filter(
+            Q(name__icontains=query) |
+            Q(material_type__icontains=query) |
+            Q(custom_attributes__icontains=query)
+        ).distinct()
     
     custom_keys = set()
     for mat in mm_queryset:
@@ -40,6 +48,7 @@ def mm_list(request):
         'page_obj': page_obj,
         'page_size': page_size,
         'page_query': page_query,
+        'q': query,
         'custom_keys': custom_keys,
         'slot_config': config,
         'existing_custom_type_map_json': json.dumps(existing_custom_type_map),

@@ -632,7 +632,11 @@ def experiment_list(request):
     if query:
         experiments_queryset = experiments_queryset.filter(
             Q(formulation__name__icontains=query) |
-            Q(test_type__icontains=query)
+            Q(test_type__icontains=query) |
+            Q(evaluation_date__icontains=query) |
+            Q(memo__icontains=query) |
+            Q(conditions__icontains=query) |
+            Q(results__icontains=query)
         ).distinct()
     
     # Extract unique result and condition keys
@@ -663,6 +667,7 @@ def experiment_list(request):
         'page_obj': page_obj,
         'page_size': page_size,
         'page_query': page_query,
+        'q': query,
     })
 
 @require_permission('experiments.add_experiment')

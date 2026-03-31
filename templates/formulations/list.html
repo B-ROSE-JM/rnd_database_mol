@@ -38,8 +38,11 @@
             <option value="20" {% if page_size == 20 %}selected{% endif %}>20개씩 보기</option>
             <option value="50" {% if page_size == 50 %}selected{% endif %}>50개씩 보기</option>
         </select>
-        <input type="text" id="formulations-global-search" placeholder="Search all columns..."
+        <input type="text" id="formulations-global-search" value="{{ q|default:'' }}" placeholder="Search all records..."
             style="padding: 8px 12px; min-width: 260px; border: 1px solid var(--border-color); border-radius: 6px;">
+        <button type="button" id="formulations-search-btn" class="btn-secondary">
+            <i class="fas fa-search" style="margin-right: 8px;"></i> Search
+        </button>
         <button type="button" id="filter-toggle-btn" class="btn-secondary">
             <i class="fas fa-filter" style="margin-right: 8px;"></i> Filter
         </button>
@@ -158,10 +161,33 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    const formulationsSearchInput = document.getElementById('formulations-global-search');
+    const formulationsSearchButton = document.getElementById('formulations-search-btn');
+    function applyFormulationsServerSearch() {
+        const url = new URL(window.location.href);
+        const value = (formulationsSearchInput ? formulationsSearchInput.value : '').trim();
+        if (value) {
+            url.searchParams.set('q', value);
+        } else {
+            url.searchParams.delete('q');
+        }
+        url.searchParams.set('page', '1');
+        window.location.href = url.toString();
+    }
+    if (formulationsSearchButton) {
+        formulationsSearchButton.addEventListener('click', applyFormulationsServerSearch);
+    }
+    if (formulationsSearchInput) {
+        formulationsSearchInput.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            applyFormulationsServerSearch();
+        });
+    }
+
     window.RndTable.initFilterTable({
         tableId: 'data-table',
-        toggleButtonId: 'filter-toggle-btn',
-        globalSearchId: 'formulations-global-search'
+        toggleButtonId: 'filter-toggle-btn'
     });
     window.RndColumns.init({
         tableId: 'data-table',

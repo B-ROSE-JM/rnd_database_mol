@@ -38,8 +38,11 @@
                 <option value="20" {% if page_size == 20 %}selected{% endif %}>20개씩 보기</option>
                 <option value="50" {% if page_size == 50 %}selected{% endif %}>50개씩 보기</option>
             </select>
-            <input type="text" id="experiments-global-search" placeholder="Search all columns..."
+            <input type="text" id="experiments-global-search" value="{{ q|default:'' }}" placeholder="Search all records..."
                 style="padding: 8px 12px; min-width: 260px; border: 1px solid var(--border-color); border-radius: 6px;">
+            <button type="button" id="experiments-search-btn" class="btn-secondary">
+                <i class="fas fa-search" style="margin-right: 8px;"></i> Search
+            </button>
             <button type="button" id="filter-toggle-btn" class="btn-secondary">
                 <i class="fas fa-filter" style="margin-right: 8px;"></i> Filter
             </button>
@@ -237,10 +240,33 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    const experimentsSearchInput = document.getElementById('experiments-global-search');
+    const experimentsSearchButton = document.getElementById('experiments-search-btn');
+    function applyExperimentsServerSearch() {
+        const url = new URL(window.location.href);
+        const value = (experimentsSearchInput ? experimentsSearchInput.value : '').trim();
+        if (value) {
+            url.searchParams.set('q', value);
+        } else {
+            url.searchParams.delete('q');
+        }
+        url.searchParams.set('page', '1');
+        window.location.href = url.toString();
+    }
+    if (experimentsSearchButton) {
+        experimentsSearchButton.addEventListener('click', applyExperimentsServerSearch);
+    }
+    if (experimentsSearchInput) {
+        experimentsSearchInput.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            applyExperimentsServerSearch();
+        });
+    }
+
     window.RndTable.initFilterTable({
         tableId: 'data-table',
-        toggleButtonId: 'filter-toggle-btn',
-        globalSearchId: 'experiments-global-search'
+        toggleButtonId: 'filter-toggle-btn'
     });
     window.RndColumns.init({
         tableId: 'data-table',

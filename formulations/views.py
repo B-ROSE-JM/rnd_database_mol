@@ -3,6 +3,7 @@ from django.contrib import messages
 from django.utils import timezone
 from django.http import HttpResponse
 from django.core.paginator import Paginator
+from django.db.models import Q
 import json
 from .models import Formulation, FormulationIngredient
 from materials.models import Material
@@ -238,7 +239,18 @@ def _build_formulation_ingredient_sheet(formulations):
 @require_permission('formulations.view_formulation')
 def formulation_list(request):
     page_size = 50 if request.GET.get('page_size') == '50' else 20
+    query = request.GET.get('q', '').strip()
     formulations_queryset = Formulation.objects.prefetch_related('ingredients__material').all().order_by('-id')
+    if query:
+        formulations_queryset = formulations_queryset.filter(
+            Q(name__icontains=query) |
+            Q(description__icontains=query) |
+            Q(memo__icontains=query) |
+            Q(manufacture_date__icontains=query) |
+            Q(ingredients__material__name__icontains=query) |
+            Q(ingredients__material__material_type__icontains=query) |
+            Q(conditions__icontains=query)
+        ).distinct()
     
     # Extract unique condition keys
     condition_keys = set()
@@ -260,6 +272,7 @@ def formulation_list(request):
         'page_obj': page_obj,
         'page_size': page_size,
         'page_query': page_query,
+        'q': query,
     })
 
 @require_permission('formulations.add_formulation')

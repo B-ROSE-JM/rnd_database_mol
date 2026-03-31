@@ -43,8 +43,11 @@
             <option value="20" {% if page_size == 20 %}selected{% endif %}>20개씩 보기</option>
             <option value="50" {% if page_size == 50 %}selected{% endif %}>50개씩 보기</option>
         </select>
-        <input type="text" id="om-global-search" placeholder="Search all columns..."
+        <input type="text" id="om-global-search" value="{{ q|default:'' }}" placeholder="Search all records..."
             style="padding: 8px 12px; min-width: 260px; border: 1px solid var(--border-color); border-radius: 6px;">
+        <button type="button" id="om-search-btn" class="btn-secondary">
+            <i class="fas fa-search"></i> Search
+        </button>
         <button id="filter-toggle-btn" class="btn-secondary">
             <i class="fas fa-filter"></i> Filter
         </button>
@@ -348,10 +351,33 @@ document.addEventListener('DOMContentLoaded', function () {
         {% for key in custom_keys %}, '{{ key|escapejs }}'{% endfor %}
     ]);
 
-    const tableApi = window.RndTable.initFilterTable({
+    const omSearchInput = document.getElementById('om-global-search');
+    const omSearchButton = document.getElementById('om-search-btn');
+    function applyOmServerSearch() {
+        const url = new URL(window.location.href);
+        const value = (omSearchInput ? omSearchInput.value : '').trim();
+        if (value) {
+            url.searchParams.set('q', value);
+        } else {
+            url.searchParams.delete('q');
+        }
+        url.searchParams.set('page', '1');
+        window.location.href = url.toString();
+    }
+    if (omSearchButton) {
+        omSearchButton.addEventListener('click', applyOmServerSearch);
+    }
+    if (omSearchInput) {
+        omSearchInput.addEventListener('keydown', function (event) {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            applyOmServerSearch();
+        });
+    }
+
+    window.RndTable.initFilterTable({
         tableId: 'data-table',
-        toggleButtonId: 'filter-toggle-btn',
-        globalSearchId: 'om-global-search'
+        toggleButtonId: 'filter-toggle-btn'
     });
     window.RndColumns.init({
         tableId: 'data-table',
