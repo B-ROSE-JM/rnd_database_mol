@@ -70,6 +70,7 @@
                     <th style="padding: 12px 16px; width: 40px; text-align: center;" data-filter="none" data-column-locked="true" data-col-key="select" data-col-label="Select">
                         <input type="checkbox" id="select-all" style="cursor: pointer;">
                     </th>
+                    <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="evalucation_date" data-col-label="Evaluation Date">Date</th>
                     <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="formulation" data-col-label="Formulation">Formulation (Level 2)</th>
                     <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="test_type" data-col-label="Test Type">Test Type</th>
                     {% for key in condition_keys %}
@@ -105,12 +106,17 @@
                 <tr style="border-bottom: 1px solid var(--border-color);">
                     <td style="padding: 14px 16px; text-align: center;">
                         <input type="checkbox" name="exp_ids" value="{{ exp.id }}" class="exp-checkbox" style="cursor: pointer;">
+                    </td>                    
+                    <td style="padding: 14px 16px; font-weight: 600; color: var(--text-main);">
+                    {{ exp.evaluation_date }}
+                    </td>
+<!--                     <td style="padding: 14px 16px; font-weight: 600; color: var(--text-main);"> -->
+                    <td style="padding: 14px 16px;">
+                    <span style="background-color: #FEE2E2; color: #991B1B; padding: 4px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600;">
+                        {% if exp.formulation %}{{ exp.formulation.name }}{% else %}Unknown{% endif %}</span>
                     </td>
                     <td style="padding: 14px 16px; font-weight: 600; color: var(--text-main);">
-                        {% if exp.formulation %}{{ exp.formulation.name }}{% else %}Unknown{% endif %}
-                    </td>
-                    <td style="padding: 14px 16px;">
-                        <span style="background-color: #FEE2E2; color: #991B1B; padding: 4px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600;">{{ exp.test_type }}</span>
+                    {{ exp.test_type }}
                     </td>
                     {% for key in condition_keys %}
                     <td style="padding: 14px 16px;">
@@ -241,8 +247,8 @@ document.addEventListener('DOMContentLoaded', function () {
         triggerId: 'columns-toggle-btn',
         storageKey: 'columns_experiments_list',
         presets: [
-            { label: 'Core', columns: ['formulation', 'test_type', 'porosity', 'images', 'raw_data'] },
-            { label: 'Technical', columns: ['formulation', 'test_type', 'porosity', 'images', 'raw_data'], prefixes: ['condition_', 'result_'] },
+            { label: 'Core', columns: ['evaluation_date', 'formulation', 'test_type', 'porosity', 'images', 'raw_data'] },
+            { label: 'Technical', columns: ['evaluation_date', 'formulation', 'test_type', 'porosity', 'images', 'raw_data'], prefixes: ['condition_', 'result_'] },
             { label: 'All', key: '__all__' }
         ]
     });
