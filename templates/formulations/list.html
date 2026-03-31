@@ -21,7 +21,7 @@
 
 <div class="page-header">
     <div class="page-header-copy">
-        <h1 class="page-title" style="margin-bottom: 0;">Formulations & Conditions</h1>
+        <h1 class="page-title" style="margin-bottom: 0;">Formulations</h1>
         <p class="page-description">Manage mixtures and recipes composed of raw materials.</p>
     </div>
     <div class="page-actions">
@@ -59,6 +59,7 @@
                 <th style="padding: 12px 16px; width: 40px; text-align: center;" data-filter="none" data-column-locked="true" data-col-key="select" data-col-label="Select">
                     <input type="checkbox" id="select-all" style="cursor: pointer;">
                 </th>
+                <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="manufacture_date" data-col-label="Manufacture Date">Date</th>
                 <th style="padding: 12px 16px; font-weight: 500;" data-filter="text" data-col-key="name" data-col-label="Name">Name</th>
                 <th style="padding: 12px 16px; font-weight: 500; width: 30%;" data-filter="text" data-col-key="ingredients" data-col-label="Ingredients">Ingredients</th>
                 <th style="padding: 12px 16px; font-weight: 500;" data-filter="num" data-col-key="mm_ratio" data-col-label="MM Ratio (%)">MM Ratio (%)</th>
@@ -87,6 +88,7 @@
                 <td style="padding: 14px 16px; text-align: center;">
                     <input type="checkbox" class="formulation-checkbox" value="{{ form.id }}" style="cursor: pointer;">
                 </td>
+                <td style="padding: 14px 16px; font-weight: 600; color: var(--primary-color);">{{ form.manufacture_date }}</td>
                 <td style="padding: 14px 16px; font-weight: 600; color: var(--primary-color);">{{ form.name }}</td>
                 <td style="padding: 14px 16px;">
                     <div style="display: flex; flex-wrap: wrap; gap: 6px;">
@@ -166,8 +168,8 @@ document.addEventListener('DOMContentLoaded', function () {
         triggerId: 'columns-toggle-btn',
         storageKey: 'columns_formulations_list',
         presets: [
-            { label: 'Core', columns: ['name', 'ingredients', 'mm_ratio', 'estimated_cost'] },
-            { label: 'Technical', columns: ['name', 'ingredients', 'mm_ratio', 'estimated_cost'], prefixes: ['condition_'] },
+            { label: 'Core', columns: ['manufacture_date', 'name', 'ingredients', 'mm_ratio', 'estimated_cost'] },
+            { label: 'Technical', columns: ['manufacture_date', 'name', 'ingredients', 'mm_ratio', 'estimated_cost'], prefixes: ['condition_'] },
             { label: 'All', key: '__all__' }
         ]
     });
