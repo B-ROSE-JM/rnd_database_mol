@@ -7,8 +7,8 @@ class Experiment(models.Model):
     test_type = models.CharField(max_length=100, help_text="e.g. Tensile Strength Test, Density Measurement")
     evaluation_date = models.CharField(max_length=8, blank=True, default='', help_text="YY-MM-DD format")
     
-    conditions = jsonfield.JSONField(default=dict, blank=True, help_text="Dynamic conditions like RPM, Temp, etc.")
-    results = jsonfield.JSONField(default=dict, blank=True, help_text="Dynamic results like Yield, Viscosity, etc.")
+    conditions = jsonfield.JSONField(default=dict, blank=True, dump_kwargs={'ensure_ascii': False}, help_text="Dynamic conditions like RPM, Temp, etc.")
+    results = jsonfield.JSONField(default=dict, blank=True, dump_kwargs={'ensure_ascii': False}, help_text="Dynamic results like Yield, Viscosity, etc.")
     memo = models.TextField(blank=True, default='', help_text="SOP, observations, or general notes")
     
     created_at = models.DateTimeField(auto_now_add=True)

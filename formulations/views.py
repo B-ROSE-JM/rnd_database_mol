@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.utils import timezone
 from django.http import HttpResponse
+from django.core.paginator import Paginator
 import json
 from .models import Formulation, FormulationIngredient
 from materials.models import Material
@@ -234,19 +235,29 @@ def _build_formulation_ingredient_sheet(formulations):
     return rows
 
 def formulation_list(request):
-    formulations = Formulation.objects.prefetch_related('ingredients__material').all().order_by('-created_at')
+    page_size = 50 if request.GET.get('page_size') == '50' else 20
+    formulations_queryset = Formulation.objects.prefetch_related('ingredients__material').all().order_by('-id')
     
     # Extract unique condition keys
     condition_keys = set()
-    for form in formulations:
+    for form in formulations_queryset:
         if isinstance(form.conditions, dict):
             condition_keys.update(form.conditions.keys())
     
     condition_keys = sorted(list(condition_keys))
+    paginator = Paginator(formulations_queryset, page_size)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    query_params = request.GET.copy()
+    query_params.pop('page', None)
+    page_query = '&' + query_params.urlencode() if query_params else ''
     
     return render(request, 'formulations/list.html', {
-        'formulations': formulations,
-        'condition_keys': condition_keys
+        'formulations': page_obj,
+        'condition_keys': condition_keys,
+        'page_obj': page_obj,
+        'page_size': page_size,
+        'page_query': page_query,
     })
 
 def formulation_add(request):

@@ -4,7 +4,7 @@ import jsonfield
 class Material(models.Model):
     name = models.CharField(max_length=255)
     material_type = models.CharField(max_length=100)
-    custom_attributes = jsonfield.JSONField(default=dict, blank=True)
+    custom_attributes = jsonfield.JSONField(default=dict, blank=True, dump_kwargs={'ensure_ascii': False})
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     

@@ -35,6 +35,11 @@
 
 <div class="card" style="padding: 0; overflow: hidden;">
     <div class="card-toolbar">
+        <select id="mm-page-size-select"
+            style="padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 6px; background: white; font-size: 0.875rem;">
+            <option value="20" {% if page_size == 20 %}selected{% endif %}>20개씩 보기</option>
+            <option value="50" {% if page_size == 50 %}selected{% endif %}>50개씩 보기</option>
+        </select>
         <input type="text" id="mm-global-search" placeholder="Search all columns..."
             style="padding: 8px 12px; min-width: 260px; border: 1px solid var(--border-color); border-radius: 6px;">
         <button id="filter-toggle-btn" class="btn-secondary">
@@ -157,9 +162,26 @@
     </table>
 </div>
 
-{% if not mm %}
+{% if page_obj.paginator.count == 0 %}
 <div class="card" style="text-align: center; color: var(--text-muted);">
     No materials found.
+</div>
+{% endif %}
+
+{% if page_obj.paginator.num_pages > 1 %}
+<div class="card" style="margin-top: 12px; display: flex; align-items: center; justify-content: space-between;">
+    <div style="font-size: 0.8125rem; color: var(--text-muted);">
+        {{ page_obj.start_index }}-{{ page_obj.end_index }} / {{ page_obj.paginator.count }}
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center;">
+        {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}{{ page_query }}" class="btn-secondary" style="padding: 6px 10px;">Prev</a>
+        {% endif %}
+        <span style="font-size: 0.8125rem; color: var(--text-muted);">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}{{ page_query }}" class="btn-secondary" style="padding: 6px 10px;">Next</a>
+        {% endif %}
+    </div>
 </div>
 {% endif %}
 
@@ -222,6 +244,16 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const mmPageSizeSelect = document.getElementById('mm-page-size-select');
+    if (mmPageSizeSelect) {
+        mmPageSizeSelect.addEventListener('change', function () {
+            const url = new URL(window.location.href);
+            url.searchParams.set('page_size', this.value);
+            url.searchParams.set('page', '1');
+            window.location.href = url.toString();
+        });
+    }
+
     function normalizeColumnName(value) {
         return (value || '').trim().toLowerCase().replace(/\s+/g, '_');
     }

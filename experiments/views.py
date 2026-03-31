@@ -4,6 +4,7 @@ from django.db.models import Q, Max
 from django.utils import timezone
 from django.utils.html import escape as html_escape
 from django.http import HttpResponse, JsonResponse
+from django.core.paginator import Paginator
 from django.core.files.base import ContentFile
 from .models import Experiment, ExperimentImage, ExperimentRawData
 from formulations.models import Formulation
@@ -622,11 +623,12 @@ def _build_multi_export_sheets(experiments):
 
 def experiment_list(request):
     query = request.GET.get('q', '').strip()
+    page_size = 50 if request.GET.get('page_size') == '50' else 20
     
-    experiments = Experiment.objects.select_related('formulation').prefetch_related('images', 'raw_files').all().order_by('-created_at')
+    experiments_queryset = Experiment.objects.select_related('formulation').prefetch_related('images', 'raw_files').all().order_by('-id')
     
     if query:
-        experiments = experiments.filter(
+        experiments_queryset = experiments_queryset.filter(
             Q(formulation__name__icontains=query) |
             Q(test_type__icontains=query)
         ).distinct()
@@ -634,7 +636,7 @@ def experiment_list(request):
     # Extract unique result and condition keys
     result_keys = set()
     condition_keys = set()
-    for exp in experiments:
+    for exp in experiments_queryset:
         if isinstance(exp.results, dict):
             result_keys.update(exp.results.keys())
         if isinstance(exp.conditions, dict):
@@ -642,14 +644,23 @@ def experiment_list(request):
     
     result_keys = sorted(list(result_keys))
     condition_keys = sorted(list(condition_keys))
-    for exp in experiments:
+    paginator = Paginator(experiments_queryset, page_size)
+    page_obj = paginator.get_page(request.GET.get('page'))
+    for exp in page_obj:
         _attach_porosity_summary(exp)
         exp.analyzed_porosity_images_json = _build_analyzed_porosity_images_payload(exp)
+
+    query_params = request.GET.copy()
+    query_params.pop('page', None)
+    page_query = '&' + query_params.urlencode() if query_params else ''
     
     return render(request, 'experiments/list.html', {
-        'experiments': experiments,
+        'experiments': page_obj,
         'result_keys': result_keys,
-        'condition_keys': condition_keys
+        'condition_keys': condition_keys,
+        'page_obj': page_obj,
+        'page_size': page_size,
+        'page_query': page_query,
     })
 
 def experiment_add(request):

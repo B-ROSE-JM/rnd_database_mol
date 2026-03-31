@@ -3,30 +3,41 @@ from django.contrib import messages
 import json
 from django.http import JsonResponse, HttpResponse
 from django.utils.html import escape
+from django.core.paginator import Paginator
 from .models import OrganicMaterial, OMImage, OMRawData
 from materials.models import SearchSlotConfig
 from django.utils import timezone
 from rnd_platform.xlsx_export import build_xlsx_bytes
 
 def om_list(request):
-    om = OrganicMaterial.objects.prefetch_related('images', 'raw_files').all().order_by('-created_at')
+    page_size = 50 if request.GET.get('page_size') == '50' else 20
+    om_queryset = OrganicMaterial.objects.prefetch_related('images', 'raw_files').all().order_by('-id')
     
     custom_keys = set()
-    for mat in om:
+    for mat in om_queryset:
         if isinstance(mat.custom_attributes, dict):
             custom_keys.update(mat.custom_attributes.keys())
             
     config = SearchSlotConfig.objects.filter(category='om').first()
-    _, custom_type_map = _collect_custom_key_types(om)
+    _, custom_type_map = _collect_custom_key_types(om_queryset)
     existing_custom_type_map = {
         _normalize_batch_key(key): field_type
         for key, field_type in custom_type_map.items()
     }
 
     custom_keys = sorted(list(custom_keys))
+    paginator = Paginator(om_queryset, page_size)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    query_params = request.GET.copy()
+    query_params.pop('page', None)
+    page_query = '&' + query_params.urlencode() if query_params else ''
 
     return render(request, 'om/list.html', {
-        'om': om,
+        'om': page_obj,
+        'page_obj': page_obj,
+        'page_size': page_size,
+        'page_query': page_query,
         'custom_keys': custom_keys,
         'slot_config': config,
         'existing_custom_type_map_json': json.dumps(existing_custom_type_map),

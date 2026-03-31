@@ -6,7 +6,7 @@ class Formulation(models.Model):
     name = models.CharField(max_length=255)
     manufacture_date = models.CharField(max_length=8, blank=True, default='', help_text="YY-MM-DD format")
     description = models.TextField(blank=True, default='')
-    conditions = jsonfield.JSONField(default=dict, blank=True, help_text="Mixing conditions like RPM, Temp, etc.")
+    conditions = jsonfield.JSONField(default=dict, blank=True, dump_kwargs={'ensure_ascii': False}, help_text="Mixing conditions like RPM, Temp, etc.")
     memo = models.TextField(blank=True, default='', help_text="Mixing instructions, SOP, or general notes")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

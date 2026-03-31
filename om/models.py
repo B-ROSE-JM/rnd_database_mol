@@ -20,7 +20,7 @@ class OrganicMaterial(models.Model):
     num_attr_4 = models.FloatField(null=True, blank=True)
     num_attr_5 = models.FloatField(null=True, blank=True)
     
-    custom_attributes = jsonfield.JSONField(default=dict, blank=True)
+    custom_attributes = jsonfield.JSONField(default=dict, blank=True, dump_kwargs={'ensure_ascii': False})
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
