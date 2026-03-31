@@ -4,6 +4,7 @@ from django.utils import timezone
 from django.http import HttpResponse
 from django.core.paginator import Paginator
 from django.db.models import Q
+from django.utils.http import url_has_allowed_host_and_scheme
 import json
 from .models import Formulation, FormulationIngredient
 from materials.models import Material
@@ -11,6 +12,16 @@ from om.models import OrganicMaterial
 from mm.models import MetalMaterial
 from rnd_platform.xlsx_export import build_xlsx_bytes
 from rnd_platform.authz import require_permission
+
+def _get_safe_next_url(request):
+    next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return next_url
+    return None
 
 
 def _normalize_short_date(raw_value):
@@ -368,6 +379,7 @@ def formulation_add(request):
 @require_permission('formulations.change_formulation')
 def formulation_edit(request, pk):
     formulation = get_object_or_404(Formulation, pk=pk)
+    next_url = _get_safe_next_url(request)
 
     if request.method == 'POST':
         formulation.name = request.POST.get('name')
@@ -394,6 +406,7 @@ def formulation_edit(request, pk):
                 cond_fields.append({'key': k, 'val': val, 'type': val_type})
             return render(request, 'formulations/form.html', {
                 'formulation': formulation,
+                'next_url': next_url,
                 'materials': materials,
                 'material_options_html': _build_material_option_html(materials),
                 'cond_fields': cond_fields,
@@ -438,6 +451,8 @@ def formulation_edit(request, pk):
                 )
                 
         messages.success(request, 'Formulation successfully updated.')
+        if next_url:
+            return redirect(next_url)
         return redirect('formulations:list')
         
     materials = _get_material_catalog()
@@ -466,6 +481,7 @@ def formulation_edit(request, pk):
     
     return render(request, 'formulations/form.html', {
         'formulation': formulation,
+        'next_url': next_url,
         'materials': materials,
         'material_options_html': _build_material_option_html(materials),
         'cond_fields': cond_fields,

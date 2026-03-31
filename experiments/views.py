@@ -6,6 +6,7 @@ from django.utils.html import escape as html_escape
 from django.http import HttpResponse, JsonResponse
 from django.core.paginator import Paginator
 from django.core.files.base import ContentFile
+from django.utils.http import url_has_allowed_host_and_scheme
 from .models import Experiment, ExperimentImage, ExperimentRawData
 from formulations.models import Formulation
 from rnd_platform.porosity import analyze_porosity
@@ -16,6 +17,16 @@ import os
 from io import BytesIO
 from zipfile import ZipFile, ZIP_DEFLATED
 from xml.sax.saxutils import escape
+
+def _get_safe_next_url(request):
+    next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return next_url
+    return None
 
 
 def _normalize_short_date(raw_value):
@@ -1016,6 +1027,7 @@ def experiment_delete(request, pk):
 @require_permission('experiments.change_experiment')
 def experiment_edit(request, pk):
     experiment = get_object_or_404(Experiment, pk=pk)
+    next_url = _get_safe_next_url(request)
 
     if request.method == 'POST':
         experiment.formulation_id = request.POST.get('formulation_id')
@@ -1055,6 +1067,7 @@ def experiment_edit(request, pk):
             porosity_images, general_images = _get_experiment_image_groups(experiment)
             return render(request, 'experiments/form.html', {
                 'experiment': experiment,
+                'next_url': next_url,
                 'formulations': formulations,
                 'formulation_picker_json': _serialize_formulation_picker_data(formulations),
                 'selected_formulation_id': experiment.formulation_id or '',
@@ -1126,6 +1139,8 @@ def experiment_edit(request, pk):
             ExperimentRawData.objects.create(experiment=experiment, file=r_file, description=desc)
             
         messages.success(request, 'Experiment data successfully updated.')
+        if next_url:
+            return redirect(next_url)
         return redirect('experiments:list')
         
     formulations = _get_formulation_queryset()
@@ -1169,6 +1184,7 @@ def experiment_edit(request, pk):
     
     return render(request, 'experiments/form.html', {
         'experiment': experiment,
+        'next_url': next_url,
         'formulations': formulations,
         'formulation_picker_json': _serialize_formulation_picker_data(formulations),
         'selected_formulation_id': experiment.formulation_id or '',

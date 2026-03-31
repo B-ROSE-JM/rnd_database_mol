@@ -160,7 +160,7 @@
                 </td>
                 <td style="padding: 14px 16px; text-align: right;">
                     {% if perms.mm.change_metalmaterial %}
-                    <a href="{% url 'mm:edit' mat.id %}" style="color: var(--primary-color); text-decoration: none; font-weight: 500; margin-right: 12px;">Edit</a>
+                    <a href="{% url 'mm:edit' mat.id %}?next={{ request.get_full_path|urlencode }}" style="color: var(--primary-color); text-decoration: none; font-weight: 500; margin-right: 12px;">Edit</a>
                     {% endif %}
                     {% if perms.mm.delete_metalmaterial %}
                     <form method="post" action="{% url 'mm:delete' mat.id %}" class="inline-action-form" onsubmit="return confirm('Delete this metal material?');">

@@ -4,12 +4,23 @@ import json
 from django.http import JsonResponse, HttpResponse
 from django.utils.html import escape
 from django.core.paginator import Paginator
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.db.models import Q
 from .models import OrganicMaterial, OMImage, OMRawData
 from materials.models import SearchSlotConfig
 from django.utils import timezone
 from rnd_platform.xlsx_export import build_xlsx_bytes
 from rnd_platform.authz import require_permission
+
+def _get_safe_next_url(request):
+    next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return next_url
+    return None
 
 @require_permission('om.view_organicmaterial')
 def om_list(request):
@@ -282,6 +293,7 @@ def om_add(request):
 def om_edit(request, pk):
     om = get_object_or_404(OrganicMaterial, pk=pk)
     config = SearchSlotConfig.objects.filter(category='om').first()
+    next_url = _get_safe_next_url(request)
 
     if request.method == 'POST':
         om.name = request.POST.get('name')
@@ -336,6 +348,8 @@ def om_edit(request, pk):
         _sync_material_catalog()
         
         messages.success(request, 'OrganicMaterial successfully updated.')
+        if next_url:
+            return redirect(next_url)
         return redirect('om:list')
         
     all_keys, custom_type_map = _collect_custom_key_types(OrganicMaterial.objects.all())
@@ -406,6 +420,7 @@ def om_edit(request, pk):
             
     return render(request, 'om/form.html', {
         'om': om,
+        'next_url': next_url,
         'custom_fields': custom_fields,
         'existing_types': existing_types,
         'existing_images_html': existing_images_html,

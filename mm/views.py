@@ -4,12 +4,23 @@ import json
 from django.http import JsonResponse, HttpResponse
 from django.utils.html import escape
 from django.core.paginator import Paginator
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.db.models import Q
 from .models import MetalMaterial, MMImage, MMRawData
 from materials.models import SearchSlotConfig
 from django.utils import timezone
 from rnd_platform.xlsx_export import build_xlsx_bytes
 from rnd_platform.authz import require_permission
+
+def _get_safe_next_url(request):
+    next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return next_url
+    return None
 
 @require_permission('mm.view_metalmaterial')
 def mm_list(request):
@@ -218,6 +229,7 @@ def mm_add(request):
 def mm_edit(request, pk):
     mm = get_object_or_404(MetalMaterial, pk=pk)
     config = SearchSlotConfig.objects.filter(category='mm').first()
+    next_url = _get_safe_next_url(request)
 
     if request.method == 'POST':
         mm.name = request.POST.get('name')
@@ -271,6 +283,8 @@ def mm_edit(request, pk):
         _sync_material_catalog()
         
         messages.success(request, 'MetalMaterial successfully updated.')
+        if next_url:
+            return redirect(next_url)
         return redirect('mm:list')
         
     all_keys, custom_type_map = _collect_custom_key_types(MetalMaterial.objects.all())
@@ -341,6 +355,7 @@ def mm_edit(request, pk):
             
     return render(request, 'mm/form.html', {
         'mm': mm,
+        'next_url': next_url,
         'custom_fields': custom_fields,
         'existing_types': existing_types,
         'existing_images_html': existing_images_html,
