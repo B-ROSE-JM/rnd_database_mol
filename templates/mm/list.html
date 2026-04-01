@@ -31,8 +31,9 @@
     </div>
     <div class="page-actions">
         {% if perms.mm.add_metalmaterial %}
-        <a href="{% url 'mm:add' %}" class="btn-primary">+ Add Metal Material</a>
+        <a href="{% url 'mm:add' %}" id="mm-add-btn" class="btn-primary">+ Add Metal Material</a>
         {% endif %}
+        <button type="button" id="mm-guide-btn" class="btn-secondary" style="background-color:#374151;">기능 안내</button>
     </div>
 </div>
 
@@ -320,6 +321,34 @@ document.addEventListener('DOMContentLoaded', function () {
             applyMmServerSearch();
         });
     }
+
+    window.RndGuide.attach({
+        triggerSelector: '#mm-guide-btn',
+        storageKey: 'guide_mm_list_hide',
+        title: 'MM List 기능 안내',
+        sections: [
+            {
+                title: '주요 버튼',
+                items: [
+                    { target: '#mm-add-btn', label: '+ Add Metal Material', description: '새 MM 데이터를 등록합니다.' },
+                    { target: '#mm-global-search', label: 'Search 입력창', description: '전체 MM 데이터에서 키워드 검색합니다.' },
+                    { target: '#mm-search-btn', label: 'Search 버튼', description: '입력한 검색어를 적용합니다.' },
+                    { target: '#filter-toggle-btn', label: 'Filter', description: '열별 상세 필터를 표시/숨김합니다.' },
+                    { target: '#columns-toggle-btn', label: 'Columns', description: '표시할 컬럼을 선택합니다.' },
+                    { target: '#mm-batch-import-btn', label: 'Batch Add', description: '엑셀 붙여넣기로 대량 등록합니다.' },
+                    { target: '#mm-export-all-btn', label: 'Export All', description: '전체 데이터를 XLSX로 내보냅니다.' },
+                    { target: '#mm-export-selected-btn', label: 'Export Selected', description: '선택된 행만 XLSX로 내보냅니다.' }
+                ]
+            },
+            {
+                title: '테이블 사용',
+                items: [
+                    { target: '#mm-select-all', label: '행 선택 체크박스', description: '복수 선택 후 삭제/선택 내보내기를 수행합니다.' },
+                    { target: '#data-table', label: '데이터 테이블', description: '이미지/원본파일 보기, Edit/Delete 액션을 수행합니다.' }
+                ]
+            }
+        ]
+    });
 
     window.RndTable.initFilterTable({
         tableId: 'data-table',

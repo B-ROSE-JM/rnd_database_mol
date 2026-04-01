@@ -8,6 +8,9 @@
         style="color: var(--text-muted); text-decoration: none; font-size: 0.875rem;">&larr; Back to Metal Materials</a>
     <h1 class="page-title" style="margin-top: 12px; margin-bottom: 0;">{% if mm %}Edit Metal Material{% else %}Add New Metal Material{% endif %}</h1>
     <p style="color: var(--text-muted); margin-top: 8px;">Define core properties and add custom, dynamic attributes.</p>
+    <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+        <button type="button" id="mm-form-guide-btn" class="btn-secondary" style="background-color:#374151;">기능 안내</button>
+    </div>
 </div>
 
 <div class="card" style="max-width: 800px;">
@@ -159,9 +162,9 @@
 
         <div
             style="display: flex; justify-content: flex-end; gap: 12px; border-top: 1px solid var(--border-color); padding-top: 24px;">
-            <a href="{% if next_url %}{{ next_url }}{% else %}{% url 'mm:list' %}{% endif %}"
+            <a id="mm-cancel-btn" href="{% if next_url %}{{ next_url }}{% else %}{% url 'mm:list' %}{% endif %}"
                 style="padding: 10px 20px; color: var(--text-main); text-decoration: none; font-weight: 500;">Cancel</a>
-            <button type="submit" class="btn-primary" style="padding: 10px 24px;">Save Metal Material</button>
+            <button type="submit" id="mm-save-btn" class="btn-primary" style="padding: 10px 24px;">Save Metal Material</button>
         </div>
     </form>
 </div>
@@ -170,6 +173,32 @@
 {% block extra_js %}
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        window.RndGuide.attach({
+            triggerSelector: '#mm-form-guide-btn',
+            storageKey: 'guide_mm_form_hide',
+            title: 'MM Add/Edit 기능 안내',
+            sections: [
+                {
+                    title: '입력 영역',
+                    items: [
+                        { target: 'input[name="name"]', label: '→ Metal Material Name', description: '소재 이름을 입력합니다.' },
+                        { target: 'input[name="material_type"]', label: '→ Material Type', description: '카테고리를 선택하거나 직접 입력합니다.' },
+                        { target: 'input[name="cost_per_kg"]', label: '→ Estimated Cost', description: 'kg 당 비용을 입력합니다.' }
+                    ]
+                },
+                {
+                    title: '고급/파일 기능',
+                    items: [
+                        { target: '#addFieldBtn', label: '→ Add Field', description: '사용자 정의 속성 컬럼을 추가합니다.' },
+                        { target: '#image-drop-zone', label: '→ Image Attachment', description: '이미지를 드래그/업로드하고 설명을 입력합니다.' },
+                        { target: '#raw-drop-zone', label: '→ Raw Data Attachment', description: '원본 파일을 업로드하고 설명을 입력합니다.' },
+                        { target: '#mm-save-btn', label: '→ Save Metal Material', description: '현재 입력값을 저장합니다.' },
+                        { target: '#mm-cancel-btn', label: '→ Cancel', description: '저장하지 않고 이전 화면으로 돌아갑니다.' }
+                    ]
+                }
+            ]
+        });
+
         const container = document.getElementById('dynamic-fields-container');
         const emptyState = document.getElementById('empty-state');
         const addBtn = document.getElementById('addFieldBtn');

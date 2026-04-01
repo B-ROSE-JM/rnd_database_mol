@@ -8,6 +8,9 @@
         style="color: var(--text-muted); text-decoration: none; font-size: 0.875rem;">&larr; Back to Formulations</a>
     <h1 class="page-title" style="margin-top: 12px; margin-bottom: 0;">{% if formulation %}Edit Mixture Recipe{% else %}Create Mixture Recipe{% endif %}</h1>
     <p style="color: var(--text-muted); margin-top: 8px;">Combine raw materials and set custom mixing conditions.</p>
+    <div style="display:flex; justify-content:flex-end; margin-top:10px;">
+        <button type="button" id="formulations-form-guide-btn" class="btn-secondary" style="background-color:#374151;">기능 안내</button>
+    </div>
 </div>
 
 <div class="card" style="max-width: 900px;">
@@ -144,9 +147,9 @@
         </div>
 
         <div style="display: flex; justify-content: flex-end; gap: 12px; border-top: 1px solid var(--border-color); padding-top: 24px;">
-            <a href="{% if next_url %}{{ next_url }}{% else %}{% url 'formulations:list' %}{% endif %}"
+            <a id="formulation-cancel-btn" href="{% if next_url %}{{ next_url }}{% else %}{% url 'formulations:list' %}{% endif %}"
                 style="padding: 10px 20px; color: var(--text-main); text-decoration: none; font-weight: 500;">Cancel</a>
-            <button type="submit" class="btn-primary" style="padding: 10px 24px;">Save Formulation</button>
+            <button type="submit" id="formulation-save-btn" class="btn-primary" style="padding: 10px 24px;">Save Formulation</button>
         </div>
     </form>
 </div>
@@ -159,6 +162,32 @@
 {% block extra_js %}
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    window.RndGuide.attach({
+        triggerSelector: '#formulations-form-guide-btn',
+        storageKey: 'guide_formulations_form_hide',
+        title: 'Formulation Add/Edit 기능 안내',
+        sections: [
+            {
+                title: '레시피 입력',
+                items: [
+                    { target: '#manufacture_date_input', label: '→ Manufacture Date', description: 'YYMMDD 또는 YY-MM-DD 형식으로 입력합니다.' },
+                    { target: 'input[name="name"]', label: '→ Formulation Name', description: '배합명/레시피명을 입력합니다.' },
+                    { target: '#load-previous-formulation-btn', label: '→ Load Previous', description: '직전 입력값을 불러와 빠르게 작성합니다.' }
+                ]
+            },
+            {
+                title: '배합 구성/저장',
+                items: [
+                    { target: '#addMaterialBtn', label: '→ Add Ingredient', description: '원료 행을 추가합니다.' },
+                    { target: '#ingredients-container', label: '→ Raw Materials', description: '종류/비율(g) 기준으로 배합을 구성합니다.' },
+                    { target: '#addCondBtn', label: '→ Add Condition', description: '배합 조건 컬럼을 동적으로 추가합니다.' },
+                    { target: '#formulation-save-btn', label: '→ Save Formulation', description: '현재 배합을 저장합니다.' },
+                    { target: '#formulation-cancel-btn', label: '→ Cancel', description: '저장하지 않고 이전 화면으로 돌아갑니다.' }
+                ]
+            }
+        ]
+    });
+
     const previousFormulation = {{ previous_formulation_json|default:'null'|safe }};
     const matContainer = document.getElementById('ingredients-container');
     const matEmptyState = document.getElementById('mat-empty-state');

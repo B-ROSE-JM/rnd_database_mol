@@ -25,9 +25,10 @@
     </div>
     <div class="page-actions">
         {% if perms.experiments.add_experiment %}
-        <a href="{% url 'experiments:add' %}" class="btn-primary">+ Log Experiment</a>
-        <a href="{% url 'experiments:batch_add' %}" class="btn-success">Batch Log</a>
+        <a href="{% url 'experiments:add' %}" id="experiments-add-btn" class="btn-primary">+ Log Experiment</a>
+        <a href="{% url 'experiments:batch_add' %}" id="experiments-batch-add-btn" class="btn-success">Batch Log</a>
         {% endif %}
+        <button type="button" id="experiments-guide-btn" class="btn-secondary" style="background-color:#374151;">기능 안내</button>
     </div>
 </div>
 
@@ -312,6 +313,37 @@ document.addEventListener('DOMContentLoaded', function () {
             applyExperimentsServerSearch();
         });
     }
+
+    window.RndGuide.attach({
+        triggerSelector: '#experiments-guide-btn',
+        storageKey: 'guide_experiments_list_hide',
+        title: 'Experiments List 기능 안내',
+        sections: [
+            {
+                title: '주요 버튼',
+                items: [
+                    { target: '#experiments-add-btn', label: '+ Log Experiment', description: '단일 실험 데이터를 등록합니다.' },
+                    { target: '#experiments-batch-add-btn', label: 'Batch Log', description: '여러 실험 데이터를 일괄 등록합니다.' },
+                    { target: '#experiments-global-search', label: 'Search 입력창', description: '전체 실험 데이터에서 키워드 검색합니다.' },
+                    { target: '#experiments-search-btn', label: 'Search 버튼', description: '입력한 검색어를 적용합니다.' },
+                    { target: '#filter-toggle-btn', label: 'Filter', description: '열별 상세 필터를 표시/숨김합니다.' },
+                    { target: '#columns-toggle-btn', label: 'Columns', description: '표시할 컬럼을 선택합니다.' },
+                    { target: '#export-format-select', label: 'Export 형식', description: 'Flat/Multi-sheet 내보내기 형식을 선택합니다.' },
+                    { target: '#export-all-btn', label: 'Export All', description: '전체 실험 데이터를 XLSX로 내보냅니다.' },
+                    { target: '#export-selected-btn', label: 'Export Selected', description: '선택된 실험만 XLSX로 내보냅니다.' },
+                    { target: '#compare-btn', label: 'Compare Selected', description: '선택된 실험들을 비교 화면으로 이동합니다.' }
+                ]
+            },
+            {
+                title: '테이블/상세 보기',
+                items: [
+                    { target: '.experiment-detail-trigger', label: 'Formulation/Test Type', description: '클릭하면 실험 상세 정보 팝업을 엽니다.' },
+                    { target: '.porosity-trigger-btn', label: 'Porosity(%)', description: '분석된 다공도 이미지 팝업을 엽니다.' },
+                    { target: '#select-all', label: '행 선택 체크박스', description: '복수 선택 후 Export/Compare를 수행합니다.' }
+                ]
+            }
+        ]
+    });
 
     window.RndTable.initFilterTable({
         tableId: 'data-table',

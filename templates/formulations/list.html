@@ -27,8 +27,9 @@
     </div>
     <div class="page-actions">
         {% if perms.formulations.add_formulation %}
-        <a href="{% url 'formulations:add' %}" class="btn-primary">+ Add Formulation</a>
+        <a href="{% url 'formulations:add' %}" id="formulations-add-btn" class="btn-primary">+ Add Formulation</a>
         {% endif %}
+        <button type="button" id="formulations-guide-btn" class="btn-secondary" style="background-color:#374151;">기능 안내</button>
     </div>
 </div>
 
@@ -218,6 +219,33 @@ document.addEventListener('DOMContentLoaded', function () {
             applyFormulationsServerSearch();
         });
     }
+
+    window.RndGuide.attach({
+        triggerSelector: '#formulations-guide-btn',
+        storageKey: 'guide_formulations_list_hide',
+        title: 'Formulations List 기능 안내',
+        sections: [
+            {
+                title: '주요 버튼',
+                items: [
+                    { target: '#formulations-add-btn', label: '+ Add Formulation', description: '새 배합 레시피를 등록합니다.' },
+                    { target: '#formulations-global-search', label: 'Search 입력창', description: '전체 배합 데이터에서 키워드 검색합니다.' },
+                    { target: '#formulations-search-btn', label: 'Search 버튼', description: '입력한 검색어를 적용합니다.' },
+                    { target: '#filter-toggle-btn', label: 'Filter', description: '열별 상세 필터를 표시/숨김합니다.' },
+                    { target: '#columns-toggle-btn', label: 'Columns', description: '표시할 컬럼을 선택합니다.' },
+                    { target: '#export-all-btn', label: 'Export All', description: '전체 배합을 XLSX로 내보냅니다.' },
+                    { target: '#export-selected-btn', label: 'Export Selected', description: '선택된 배합만 XLSX로 내보냅니다.' }
+                ]
+            },
+            {
+                title: '테이블/상세 보기',
+                items: [
+                    { target: '.formulation-detail-trigger', label: 'Formulation 이름', description: '클릭하면 배합 상세 정보 팝업을 엽니다.' },
+                    { target: '#select-all', label: '행 선택 체크박스', description: '복수 선택 후 선택 내보내기를 수행합니다.' }
+                ]
+            }
+        ]
+    });
 
     window.RndTable.initFilterTable({
         tableId: 'data-table',

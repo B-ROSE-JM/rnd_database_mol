@@ -229,6 +229,48 @@
             font: inherit;
             padding: 0;
         }
+
+        .rnd-guide-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.55);
+            z-index: 20000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .rnd-guide-modal {
+            width: min(820px, 96vw);
+            max-height: 88vh;
+            overflow: auto;
+            background: #FFFFFF;
+            border-radius: 12px;
+            box-shadow: 0 22px 50px rgba(15, 23, 42, 0.28);
+        }
+
+        .rnd-guide-pointer {
+            position: fixed;
+            z-index: 20010;
+            pointer-events: none;
+            background: #F59E0B;
+            color: #111827;
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 4px 8px;
+            border-radius: 999px;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+            white-space: nowrap;
+        }
+
+        .rnd-guide-highlight {
+            outline: 2px solid #F59E0B !important;
+            outline-offset: 2px;
+            border-radius: 6px;
+            position: relative;
+            z-index: 20005;
+        }
     </style>
     <!-- Chart.js -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -939,6 +981,133 @@
                     refresh: function () {
                         applyVisibility(loadVisibility());
                     }
+                };
+            }
+        };
+
+        window.RndGuide = {
+            attach: function (options) {
+                if (!options || !options.storageKey || !options.triggerSelector) return null;
+                const trigger = document.querySelector(options.triggerSelector);
+                if (!trigger) return null;
+
+                const sections = Array.isArray(options.sections) ? options.sections : [];
+                const allItems = sections.reduce(function (accumulator, section) {
+                    return accumulator.concat(section && Array.isArray(section.items) ? section.items : []);
+                }, []);
+                const pointers = [];
+                let highlightedTargets = [];
+
+                function clearPointers() {
+                    pointers.forEach(function (pointer) { pointer.remove(); });
+                    pointers.length = 0;
+                    highlightedTargets.forEach(function (element) { element.classList.remove('rnd-guide-highlight'); });
+                    highlightedTargets = [];
+                }
+
+                function renderPointers() {
+                    clearPointers();
+                    allItems.forEach(function (item) {
+                        if (!item || !item.target) return;
+                        const target = document.querySelector(item.target);
+                        if (!target) return;
+                        const rect = target.getBoundingClientRect();
+                        if (!rect.width || !rect.height) return;
+
+                        target.classList.add('rnd-guide-highlight');
+                        highlightedTargets.push(target);
+
+                        const pointer = document.createElement('div');
+                        pointer.className = 'rnd-guide-pointer';
+                        const pointerLabel = item.pointerLabel || item.label || '기능';
+                        pointer.textContent = '↘ ' + pointerLabel;
+                        const top = Math.max(8, rect.top - 28);
+                        const left = Math.max(8, Math.min(rect.left, window.innerWidth - 220));
+                        pointer.style.top = top + 'px';
+                        pointer.style.left = left + 'px';
+                        document.body.appendChild(pointer);
+                        pointers.push(pointer);
+                    });
+                }
+
+                function buildSectionHtml() {
+                    return sections.map(function (section) {
+                        const items = Array.isArray(section.items) ? section.items : [];
+                        const itemHtml = items.map(function (item) {
+                            const label = item.label || '기능';
+                            const description = item.description || '';
+                            return '<div style="display:flex; gap:8px; align-items:flex-start; margin-bottom:8px;">'
+                                + '<span style="color:#F59E0B; font-weight:700;">→</span>'
+                                + '<div><strong>' + label + '</strong>: ' + description + '</div>'
+                                + '</div>';
+                        }).join('');
+                        return '<div style="margin-bottom:14px;">'
+                            + '<div style="font-weight:700; color:#111827; margin-bottom:8px;">' + (section.title || '기능') + '</div>'
+                            + itemHtml
+                            + '</div>';
+                    }).join('');
+                }
+
+                const backdrop = document.createElement('div');
+                backdrop.className = 'rnd-guide-backdrop';
+                backdrop.innerHTML = ''
+                    + '<div class="rnd-guide-modal">'
+                    + '<div style="display:flex; justify-content:space-between; align-items:center; padding:16px 20px; border-bottom:1px solid #E5E7EB;">'
+                    + '<h3 style="margin:0;">' + (options.title || '페이지 기능 안내') + '</h3>'
+                    + '<button type="button" class="rnd-guide-close" style="border:none; background:none; font-size:1.5rem; color:#6B7280; cursor:pointer;">&times;</button>'
+                    + '</div>'
+                    + '<div style="padding:18px 20px 6px;">'
+                    + buildSectionHtml()
+                    + '</div>'
+                    + '<div style="display:flex; justify-content:space-between; align-items:center; padding:14px 20px; border-top:1px solid #E5E7EB;">'
+                    + '<label style="display:flex; align-items:center; gap:8px; color:#374151; cursor:pointer;">'
+                    + '<input type="checkbox" class="rnd-guide-dismiss">'
+                    + '다시 보지 않기'
+                    + '</label>'
+                    + '<button type="button" class="btn-primary rnd-guide-ok" style="padding:8px 14px;">확인</button>'
+                    + '</div>'
+                    + '</div>';
+                document.body.appendChild(backdrop);
+
+                const dismissCheckbox = backdrop.querySelector('.rnd-guide-dismiss');
+
+                function closeGuide() {
+                    if (dismissCheckbox.checked) {
+                        localStorage.setItem(options.storageKey, '1');
+                    } else {
+                        localStorage.removeItem(options.storageKey);
+                    }
+                    backdrop.style.display = 'none';
+                    clearPointers();
+                }
+
+                function openGuide() {
+                    dismissCheckbox.checked = localStorage.getItem(options.storageKey) === '1';
+                    backdrop.style.display = 'flex';
+                    renderPointers();
+                }
+
+                backdrop.querySelector('.rnd-guide-close').addEventListener('click', closeGuide);
+                backdrop.querySelector('.rnd-guide-ok').addEventListener('click', closeGuide);
+                backdrop.addEventListener('click', function (event) {
+                    if (event.target === backdrop) closeGuide();
+                });
+                window.addEventListener('resize', function () {
+                    if (backdrop.style.display === 'flex') renderPointers();
+                });
+                document.addEventListener('keydown', function (event) {
+                    if (event.key === 'Escape' && backdrop.style.display === 'flex') closeGuide();
+                });
+                trigger.addEventListener('click', openGuide);
+
+                const autoShow = options.autoShow !== false;
+                if (autoShow && localStorage.getItem(options.storageKey) !== '1') {
+                    setTimeout(openGuide, 250);
+                }
+
+                return {
+                    open: openGuide,
+                    close: closeGuide
                 };
             }
         };
