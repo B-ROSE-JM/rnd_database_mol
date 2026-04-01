@@ -5,6 +5,14 @@
 {% block content %}
 <style>
     #data-table th, #data-table td { text-align: left !important; }
+    .detail-link-btn {
+        display: block;
+        width: 100%;
+        text-align: left;
+        white-space: normal;
+        word-break: break-word;
+        line-height: 1.25;
+    }
     .col-filter-input {
         width: 100%; padding: 5px 8px; border: 1px solid #E2E8F0; border-radius: 4px;
         font-size: 0.7rem; background: white; color: #374151; outline: none;
@@ -96,7 +104,7 @@
                 <td style="padding: 14px 16px; font-weight: 600; color: var(--primary-color);">{{ form.manufacture_date }}</td>
                 <td style="padding: 14px 16px; font-weight: 600; color: var(--primary-color);">
                     <button type="button"
-                        class="formulation-detail-trigger"
+                        class="formulation-detail-trigger detail-link-btn"
                         data-name="{{ form.name|escape }}"
                         data-manufacture-date="{{ form.manufacture_date|default:''|escape }}"
                         data-description="{{ form.description|default:''|escape }}"
