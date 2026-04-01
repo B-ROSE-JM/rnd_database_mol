@@ -4,6 +4,7 @@
 
 {% block content %}
 <style>
+    #data-table th, #data-table td { text-align: left !important; }
     .col-filter-input {
         width: 100%; padding: 5px 8px; border: 1px solid #E2E8F0; border-radius: 4px;
         font-size: 0.7rem; background: white; color: #374151; outline: none;
@@ -118,14 +119,14 @@
                         <button type="button"
                             class="experiment-detail-trigger"
                             data-experiment-id="{{ exp.id }}"
-                            data-formulation-name="{% if exp.formulation %}{{ exp.formulation.name|escapejs }}{% else %}Unknown{% endif %}"
-                            data-formulation-manufacture-date="{% if exp.formulation %}{{ exp.formulation.manufacture_date|default:''|escapejs }}{% endif %}"
-                            data-formulation-description="{% if exp.formulation %}{{ exp.formulation.description|default:''|escapejs }}{% endif %}"
-                            data-evaluation-date="{{ exp.evaluation_date|default:''|escapejs }}"
-                            data-test-type="{{ exp.test_type|default:''|escapejs }}"
-                            data-memo="{{ exp.memo|default:''|escapejs }}"
-                            data-conditions="{% for k, v in exp.conditions.items %}{{ k|escapejs }}: {{ v|escapejs }}{% if not forloop.last %}\n{% endif %}{% endfor %}"
-                            data-results="{% for k, v in exp.results.items %}{{ k|escapejs }}: {{ v|escapejs }}{% if not forloop.last %}\n{% endif %}{% endfor %}"
+                            data-formulation-name="{% if exp.formulation %}{{ exp.formulation.name|escape }}{% else %}Unknown{% endif %}"
+                            data-formulation-manufacture-date="{% if exp.formulation %}{{ exp.formulation.manufacture_date|default:''|escape }}{% endif %}"
+                            data-formulation-description="{% if exp.formulation %}{{ exp.formulation.description|default:''|escape }}{% endif %}"
+                            data-evaluation-date="{{ exp.evaluation_date|default:''|escape }}"
+                            data-test-type="{{ exp.test_type|default:''|escape }}"
+                            data-memo="{{ exp.memo|default:''|escape }}"
+                            data-conditions="{% for k, v in exp.conditions.items %}{{ k|escape }}: {{ v|escape }}{% if not forloop.last %}\n{% endif %}{% endfor %}"
+                            data-results="{% for k, v in exp.results.items %}{{ k|escape }}: {{ v|escape }}{% if not forloop.last %}\n{% endif %}{% endfor %}"
                             data-porosity="{% if exp.analyzed_porosity_image_count %}Avg {{ exp.porosity_avg_percent|floatformat:2 }}% ({{ exp.analyzed_porosity_image_count }} analyzed){% else %}No analyzed porosity{% endif %}"
                             style="background-color: #FEE2E2; color: #991B1B; padding: 4px 8px; border-radius: 12px; font-size: 0.75rem; font-weight: 600; border: none; cursor: pointer; text-decoration: underline;">
                             {% if exp.formulation %}{{ exp.formulation.name }}{% else %}Unknown{% endif %}
@@ -135,14 +136,14 @@
                         <button type="button"
                             class="experiment-detail-trigger"
                             data-experiment-id="{{ exp.id }}"
-                            data-formulation-name="{% if exp.formulation %}{{ exp.formulation.name|escapejs }}{% else %}Unknown{% endif %}"
-                            data-formulation-manufacture-date="{% if exp.formulation %}{{ exp.formulation.manufacture_date|default:''|escapejs }}{% endif %}"
-                            data-formulation-description="{% if exp.formulation %}{{ exp.formulation.description|default:''|escapejs }}{% endif %}"
-                            data-evaluation-date="{{ exp.evaluation_date|default:''|escapejs }}"
-                            data-test-type="{{ exp.test_type|default:''|escapejs }}"
-                            data-memo="{{ exp.memo|default:''|escapejs }}"
-                            data-conditions="{% for k, v in exp.conditions.items %}{{ k|escapejs }}: {{ v|escapejs }}{% if not forloop.last %}\n{% endif %}{% endfor %}"
-                            data-results="{% for k, v in exp.results.items %}{{ k|escapejs }}: {{ v|escapejs }}{% if not forloop.last %}\n{% endif %}{% endfor %}"
+                            data-formulation-name="{% if exp.formulation %}{{ exp.formulation.name|escape }}{% else %}Unknown{% endif %}"
+                            data-formulation-manufacture-date="{% if exp.formulation %}{{ exp.formulation.manufacture_date|default:''|escape }}{% endif %}"
+                            data-formulation-description="{% if exp.formulation %}{{ exp.formulation.description|default:''|escape }}{% endif %}"
+                            data-evaluation-date="{{ exp.evaluation_date|default:''|escape }}"
+                            data-test-type="{{ exp.test_type|default:''|escape }}"
+                            data-memo="{{ exp.memo|default:''|escape }}"
+                            data-conditions="{% for k, v in exp.conditions.items %}{{ k|escape }}: {{ v|escape }}{% if not forloop.last %}\n{% endif %}{% endfor %}"
+                            data-results="{% for k, v in exp.results.items %}{{ k|escape }}: {{ v|escape }}{% if not forloop.last %}\n{% endif %}{% endfor %}"
                             data-porosity="{% if exp.analyzed_porosity_image_count %}Avg {{ exp.porosity_avg_percent|floatformat:2 }}% ({{ exp.analyzed_porosity_image_count }} analyzed){% else %}No analyzed porosity{% endif %}"
                             style="background: none; border: none; color: var(--text-main); font-weight: 600; cursor: pointer; padding: 0; text-decoration: underline;">
                             {{ exp.test_type }}
@@ -511,7 +512,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const edPorosity = document.getElementById('ed-porosity');
 
     function setDetailField(target, value, fallback) {
-        target.textContent = value && value.trim() ? value : (fallback || '-');
+        const normalized = (value || '').replace(/\\n/g, '\n');
+        target.textContent = normalized && normalized.trim() ? normalized : (fallback || '-');
     }
 
     document.querySelectorAll('.experiment-detail-trigger').forEach(function (button) {
