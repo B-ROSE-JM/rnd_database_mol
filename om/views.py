@@ -37,8 +37,9 @@ def om_list(request):
     
     custom_keys = set()
     for mat in om_queryset:
-        if isinstance(mat.custom_attributes, dict):
-            custom_keys.update(mat.custom_attributes.keys())
+        normalized_attrs = _normalize_custom_attributes(mat.custom_attributes)
+        mat.custom_attributes = normalized_attrs
+        custom_keys.update(normalized_attrs.keys())
             
     config = SearchSlotConfig.objects.filter(category='om').first()
     _, custom_type_map = _collect_custom_key_types(om_queryset)
@@ -68,6 +69,21 @@ def om_list(request):
 
 def _normalize_batch_key(value):
     return (value or '').strip().lower().replace(' ', '_')
+
+def _normalize_column_name(value):
+    return (value or '').strip().lower()
+
+def _normalize_custom_attributes(raw_attributes):
+    normalized = {}
+    if not isinstance(raw_attributes, dict):
+        return normalized
+
+    for key, value in raw_attributes.items():
+        normalized_key = _normalize_column_name(key)
+        if not normalized_key:
+            continue
+        normalized[normalized_key] = value
+    return normalized
 
 
 def _render_smiles_svg(smiles):
@@ -103,9 +119,7 @@ def _collect_custom_key_types(queryset):
     all_keys = set()
     type_map = {}
     for material in queryset:
-        if not isinstance(material.custom_attributes, dict):
-            continue
-        for key, value in material.custom_attributes.items():
+        for key, value in _normalize_custom_attributes(material.custom_attributes).items():
             all_keys.add(key)
             inferred_type = _infer_field_type(value)
             if inferred_type == 'number' or key not in type_map:
@@ -138,11 +152,11 @@ def _merge_locked_column_types(config, column_types, existing_type_map):
 def _parse_slots(config, keys, values, types=None):
     slot_names = {}
     if config:
-        if config.slot_1_name: slot_names[config.slot_1_name.strip().title()] = 'num_attr_1'
-        if config.slot_2_name: slot_names[config.slot_2_name.strip().title()] = 'num_attr_2'
-        if config.slot_3_name: slot_names[config.slot_3_name.strip().title()] = 'num_attr_3'
-        if config.slot_4_name: slot_names[config.slot_4_name.strip().title()] = 'num_attr_4'
-        if config.slot_5_name: slot_names[config.slot_5_name.strip().title()] = 'num_attr_5'
+        if config.slot_1_name: slot_names[_normalize_column_name(config.slot_1_name)] = 'num_attr_1'
+        if config.slot_2_name: slot_names[_normalize_column_name(config.slot_2_name)] = 'num_attr_2'
+        if config.slot_3_name: slot_names[_normalize_column_name(config.slot_3_name)] = 'num_attr_3'
+        if config.slot_4_name: slot_names[_normalize_column_name(config.slot_4_name)] = 'num_attr_4'
+        if config.slot_5_name: slot_names[_normalize_column_name(config.slot_5_name)] = 'num_attr_5'
 
     custom_attrs = {}
     slot_values = {'num_attr_1': None, 'num_attr_2': None, 'num_attr_3': None, 'num_attr_4': None, 'num_attr_5': None}
@@ -159,7 +173,7 @@ def _parse_slots(config, keys, values, types=None):
     for k, v in zip(keys, values):
         val_str = str(v).strip()
         if k and k.strip() and val_str:
-            normalized_key = k.strip().title()
+            normalized_key = _normalize_column_name(k)
             normalized_lookup = _normalize_batch_key(k)
             slot_field = slot_names.get(normalized_key)
             if slot_field:
@@ -266,20 +280,22 @@ def om_add(request):
             
     if config:
         for s_name in [config.slot_1_name, config.slot_2_name, config.slot_3_name, config.slot_4_name, config.slot_5_name]:
-            if s_name: all_keys.add(s_name.strip().title())
+            if s_name:
+                all_keys.add(_normalize_column_name(s_name))
+    slot_keys = {
+        _normalize_column_name(config.slot_1_name) if config and config.slot_1_name else '',
+        _normalize_column_name(config.slot_2_name) if config and config.slot_2_name else '',
+        _normalize_column_name(config.slot_3_name) if config and config.slot_3_name else '',
+        _normalize_column_name(config.slot_4_name) if config and config.slot_4_name else '',
+        _normalize_column_name(config.slot_5_name) if config and config.slot_5_name else '',
+    }
             
     custom_fields = []
     for k in sorted(list(all_keys)):
         custom_fields.append({
             'key': k,
             'val': '',
-            'type': 'number' if config and k in {
-                (config.slot_1_name or '').strip().title(),
-                (config.slot_2_name or '').strip().title(),
-                (config.slot_3_name or '').strip().title(),
-                (config.slot_4_name or '').strip().title(),
-                (config.slot_5_name or '').strip().title(),
-            } else custom_type_map.get(k, 'text')
+            'type': 'number' if k in slot_keys else custom_type_map.get(k, 'text')
         })
     
     existing_types = list(OrganicMaterial.objects.values_list('material_type', flat=True).distinct().order_by('material_type'))
@@ -353,27 +369,28 @@ def om_edit(request, pk):
         return redirect('om:list')
         
     all_keys, custom_type_map = _collect_custom_key_types(OrganicMaterial.objects.all())
+    normalized_custom_attrs = _normalize_custom_attributes(om.custom_attributes)
             
     slot_mapping = {}
     if config:
         if config.slot_1_name: 
-            norm_name = config.slot_1_name.strip().title()
+            norm_name = _normalize_column_name(config.slot_1_name)
             all_keys.add(norm_name)
             slot_mapping[norm_name] = om.num_attr_1
         if config.slot_2_name: 
-            norm_name = config.slot_2_name.strip().title()
+            norm_name = _normalize_column_name(config.slot_2_name)
             all_keys.add(norm_name)
             slot_mapping[norm_name] = om.num_attr_2
         if config.slot_3_name: 
-            norm_name = config.slot_3_name.strip().title()
+            norm_name = _normalize_column_name(config.slot_3_name)
             all_keys.add(norm_name)
             slot_mapping[norm_name] = om.num_attr_3
         if config.slot_4_name: 
-            norm_name = config.slot_4_name.strip().title()
+            norm_name = _normalize_column_name(config.slot_4_name)
             all_keys.add(norm_name)
             slot_mapping[norm_name] = om.num_attr_4
         if config.slot_5_name: 
-            norm_name = config.slot_5_name.strip().title()
+            norm_name = _normalize_column_name(config.slot_5_name)
             all_keys.add(norm_name)
             slot_mapping[norm_name] = om.num_attr_5
             
@@ -383,7 +400,7 @@ def om_edit(request, pk):
             val = slot_mapping[k]
             input_type = 'number'
         else:
-            val = om.custom_attributes.get(k, '') if isinstance(om.custom_attributes, dict) else ''
+            val = normalized_custom_attrs.get(k, '')
             input_type = _infer_field_type(val) if val != '' else custom_type_map.get(k, 'text')
         custom_fields.append({'key': k, 'val': val, 'type': input_type})
     
@@ -525,13 +542,14 @@ def om_export(request):
     custom_keys = sorted({
         key
         for material in materials
-        for key in (material.custom_attributes.keys() if isinstance(material.custom_attributes, dict) else [])
+        for key in _normalize_custom_attributes(material.custom_attributes).keys()
     })
     rows = [[
         'id', 'name', 'material_type', 'smiles', 'cost_per_kg', 'is_commercial',
         'created_at', 'updated_at', 'image_count', 'raw_file_count',
     ] + ['custom__{}'.format(key) for key in custom_keys]]
     for material in materials:
+        normalized_attrs = _normalize_custom_attributes(material.custom_attributes)
         rows.append([
             material.id,
             material.name,
@@ -544,7 +562,7 @@ def om_export(request):
             material.images.count(),
             material.raw_files.count(),
         ] + [
-            material.custom_attributes.get(key, '') if isinstance(material.custom_attributes, dict) else ''
+            normalized_attrs.get(key, '')
             for key in custom_keys
         ])
 

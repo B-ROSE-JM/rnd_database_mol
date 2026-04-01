@@ -14,6 +14,7 @@ from rnd_platform.authz import require_permission
 import csv
 import json
 import os
+import re
 from io import BytesIO
 from zipfile import ZipFile, ZIP_DEFLATED
 from xml.sax.saxutils import escape
@@ -38,6 +39,84 @@ def _normalize_short_date(raw_value):
     if len(digits) != 6:
         raise ValueError('Evaluation date must be entered as YYMMDD or YY-MM-DD.')
     return f'{digits[:2]}-{digits[2:4]}-{digits[4:6]}'
+
+
+def _normalize_metric_key(value):
+    return (value or '').strip().lower()
+
+
+def _parse_scalar_metric_value(raw_value):
+    value = str(raw_value).strip()
+    if not value:
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return value
+
+
+def _parse_repeat_numeric_values(raw_value):
+    text = str(raw_value).strip()
+    if not text:
+        return None
+    if ',' not in text and not re.search(r'\s+', text):
+        return None
+
+    tokens = [token for token in re.split(r'[\s,]+', text) if token]
+    if len(tokens) < 2:
+        return None
+
+    parsed = []
+    for token in tokens:
+        try:
+            parsed.append(float(token))
+        except ValueError:
+            return None
+    return parsed
+
+
+def _sample_std(values):
+    if len(values) < 2:
+        return 0.0
+    mean_value = sum(values) / len(values)
+    variance = sum((value - mean_value) ** 2 for value in values) / (len(values) - 1)
+    return variance ** 0.5
+
+
+def _format_metric_number(value):
+    return ('{:g}'.format(value)).strip()
+
+
+def _append_memo_lines(base_memo, lines):
+    memo = (base_memo or '').strip()
+    valid_lines = [line for line in lines if line]
+    if not valid_lines:
+        return memo
+    if not memo:
+        return '\n'.join(valid_lines)
+    return '{}\n{}'.format(memo, '\n'.join(valid_lines))
+
+
+def _strip_repeat_memo_lines(base_memo, metric_keys):
+    memo = (base_memo or '').strip()
+    if not memo:
+        return ''
+    normalized_keys = {str(key).strip().lower() for key in metric_keys if str(key).strip()}
+    if not normalized_keys:
+        return memo
+
+    kept_lines = []
+    for raw_line in memo.splitlines():
+        line = raw_line.strip()
+        lower_line = line.lower()
+        should_remove = False
+        for key in normalized_keys:
+            if lower_line.startswith('raw[{}]='.format(key)) or lower_line.startswith('{}_n='.format(key)):
+                should_remove = True
+                break
+        if not should_remove and line:
+            kept_lines.append(line)
+    return '\n'.join(kept_lines)
 
 
 def _collect_experiment_fields():
@@ -710,28 +789,35 @@ def experiment_add(request):
         cond_keys = request.POST.getlist('condition_keys[]')
         cond_values = request.POST.getlist('condition_values[]')
         for k, v in zip(cond_keys, cond_values):
-            k = k.strip()
-            v = v.strip()
+            k = _normalize_metric_key(k)
+            v = str(v).strip()
             if k and v:
-                try:
-                    conditions_dict[k] = float(v)
-                except ValueError:
-                    conditions_dict[k] = v
+                conditions_dict[k] = _parse_scalar_metric_value(v)
 
         # Handle dynamic result metrics
         results_dict = {}
+        result_memo_lines = []
+        processed_result_keys = set()
         res_keys = request.POST.getlist('result_keys[]')
         res_values = request.POST.getlist('result_values[]')
         for k, v in zip(res_keys, res_values):
-            k = k.strip()
-            v = v.strip()
+            k = _normalize_metric_key(k)
+            v = str(v).strip()
             if k and v:
-                try:
-                    results_dict[k] = float(v)
-                except ValueError:
-                    results_dict[k] = v
+                processed_result_keys.add(k)
+                repeat_values = _parse_repeat_numeric_values(v)
+                if repeat_values:
+                    mean_value = sum(repeat_values) / len(repeat_values)
+                    results_dict[k] = mean_value
+                    results_dict['{}_std'.format(k)] = _sample_std(repeat_values)
+                    raw_value_text = ','.join(_format_metric_number(value) for value in repeat_values)
+                    result_memo_lines.append('RAW[{}]={}'.format(k, raw_value_text))
+                    result_memo_lines.append('{}_n={}'.format(k, len(repeat_values)))
+                else:
+                    results_dict[k] = _parse_scalar_metric_value(v)
                 
-        memo = request.POST.get('memo', '')
+        base_memo = _strip_repeat_memo_lines(request.POST.get('memo', ''), processed_result_keys)
+        memo = _append_memo_lines(base_memo, result_memo_lines)
         
         # Create base experiment record
         experiment = Experiment.objects.create(
@@ -810,31 +896,40 @@ def experiment_batch_add(request):
 
             conditions = {}
             for condition in item.get('conditions', []):
-                key = str(condition.get('key', '')).strip()
+                key = _normalize_metric_key(condition.get('key', ''))
                 value = str(condition.get('value', '')).strip()
                 if not key or not value:
                     continue
-                try:
-                    conditions[key] = float(value)
-                except ValueError:
-                    conditions[key] = value
+                conditions[key] = _parse_scalar_metric_value(value)
 
             results = {}
+            result_memo_lines = []
+            processed_result_keys = set()
             for result in item.get('results', []):
-                key = str(result.get('key', '')).strip()
+                key = _normalize_metric_key(result.get('key', ''))
                 value = str(result.get('value', '')).strip()
                 if not key or not value:
                     continue
-                try:
-                    results[key] = float(value)
-                except ValueError:
-                    results[key] = value
+                processed_result_keys.add(key)
+                repeat_values = _parse_repeat_numeric_values(value)
+                if repeat_values:
+                    mean_value = sum(repeat_values) / len(repeat_values)
+                    results[key] = mean_value
+                    results['{}_std'.format(key)] = _sample_std(repeat_values)
+                    raw_value_text = ','.join(_format_metric_number(number) for number in repeat_values)
+                    result_memo_lines.append('RAW[{}]={}'.format(key, raw_value_text))
+                    result_memo_lines.append('{}_n={}'.format(key, len(repeat_values)))
+                else:
+                    results[key] = _parse_scalar_metric_value(value)
 
             Experiment.objects.create(
                 formulation_id=formulation_id,
                 test_type=test_type,
                 evaluation_date=evaluation_date,
-                memo=(item.get('memo') or '').strip(),
+                memo=_append_memo_lines(
+                    _strip_repeat_memo_lines((item.get('memo') or '').strip(), processed_result_keys),
+                    result_memo_lines,
+                ),
                 conditions=conditions,
                 results=results,
             )
@@ -1084,29 +1179,38 @@ def experiment_edit(request, pk):
         cond_keys = request.POST.getlist('condition_keys[]')
         cond_values = request.POST.getlist('condition_values[]')
         for k, v in zip(cond_keys, cond_values):
-            k = k.strip()
-            v = v.strip()
+            k = _normalize_metric_key(k)
+            v = str(v).strip()
             if k and v:
-                try:
-                    conditions_dict[k] = float(v)
-                except ValueError:
-                    conditions_dict[k] = v
+                conditions_dict[k] = _parse_scalar_metric_value(v)
         experiment.conditions = conditions_dict
 
         # Handle dynamic result metrics
         results_dict = {}
+        result_memo_lines = []
+        processed_result_keys = set()
         res_keys = request.POST.getlist('result_keys[]')
         res_values = request.POST.getlist('result_values[]')
         for k, v in zip(res_keys, res_values):
-            k = k.strip()
-            v = v.strip()
+            k = _normalize_metric_key(k)
+            v = str(v).strip()
             if k and v:
-                try:
-                    results_dict[k] = float(v)
-                except ValueError:
-                    results_dict[k] = v
+                processed_result_keys.add(k)
+                repeat_values = _parse_repeat_numeric_values(v)
+                if repeat_values:
+                    mean_value = sum(repeat_values) / len(repeat_values)
+                    results_dict[k] = mean_value
+                    results_dict['{}_std'.format(k)] = _sample_std(repeat_values)
+                    raw_value_text = ','.join(_format_metric_number(value) for value in repeat_values)
+                    result_memo_lines.append('RAW[{}]={}'.format(k, raw_value_text))
+                    result_memo_lines.append('{}_n={}'.format(k, len(repeat_values)))
+                else:
+                    results_dict[k] = _parse_scalar_metric_value(v)
         experiment.results = results_dict
-        experiment.memo = request.POST.get('memo', '')
+        experiment.memo = _append_memo_lines(
+            _strip_repeat_memo_lines(request.POST.get('memo', ''), processed_result_keys),
+            result_memo_lines,
+        )
                 
         experiment.save()
 
