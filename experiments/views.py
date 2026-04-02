@@ -87,6 +87,178 @@ def _format_metric_number(value):
     return ('{:g}'.format(value)).strip()
 
 
+def _round_to_1(value):
+    return round(float(value), 1)
+
+
+_STRESS_METRIC_KEYWORDS = ['strength', 'stress', 'pressure', '강도', '응력', '압력']
+
+
+def _normalize_metric_unit(raw_unit):
+    normalized = str(raw_unit or '').strip().lower().replace(' ', '')
+    aliases = {
+        'n/mm^2': 'n/mm2',
+        'kgf/cm^2': 'kgf/cm2',
+        'kgf/mm^2': 'kgf/mm2',
+    }
+    return aliases.get(normalized, normalized)
+
+
+def _is_stress_metric(metric_key):
+    normalized_key = _normalize_metric_key(metric_key)
+    return any(keyword in normalized_key for keyword in _STRESS_METRIC_KEYWORDS)
+
+
+def _parse_area_mm2(raw_value, metric_key):
+    text = str(raw_value or '').strip()
+    if not text:
+        return None
+    try:
+        area_mm2 = float(text)
+    except ValueError:
+        raise ValueError("Invalid area(mm²) for metric '{}'.".format(metric_key))
+    if area_mm2 <= 0:
+        raise ValueError("area(mm²) must be greater than 0 for metric '{}'.".format(metric_key))
+    return area_mm2
+
+
+def _convert_numeric_metric_value(metric_key, raw_value, raw_unit, area_mm2):
+    unit = _normalize_metric_unit(raw_unit)
+    if not unit:
+        return raw_value, '', False
+
+    if unit in ('mpa', 'n/mm2'):
+        return raw_value, 'mpa', unit != 'mpa'
+    if unit == 'kgf/cm2':
+        return raw_value * 0.0980665, 'mpa', True
+    if unit == 'kgf/mm2':
+        return raw_value * 9.80665, 'mpa', True
+    if unit == 'pa':
+        return raw_value / 1000000.0, 'mpa', True
+    if unit == 'kpa':
+        return raw_value / 1000.0, 'mpa', True
+
+    if unit in ('kgf', 'n') and _is_stress_metric(metric_key):
+        if area_mm2 is None:
+            raise ValueError(
+                "Metric '{}' requires area(mm²) when unit is '{}' for MPa conversion.".format(metric_key, unit)
+            )
+        force_n = raw_value * 9.80665 if unit == 'kgf' else raw_value
+        return force_n / area_mm2, 'mpa', True
+
+    return raw_value, unit, False
+
+
+def _build_result_rows(keys, values, units=None, area_values=None):
+    keys = list(keys or [])
+    values = list(values or [])
+    units = list(units or [])
+    area_values = list(area_values or [])
+    row_count = max(len(keys), len(values), len(units), len(area_values))
+    rows = []
+    for index in range(row_count):
+        rows.append({
+            'key': keys[index] if index < len(keys) else '',
+            'value': values[index] if index < len(values) else '',
+            'unit': units[index] if index < len(units) else '',
+            'area_mm2': area_values[index] if index < len(area_values) else '',
+        })
+    return rows
+
+
+def _build_results_payload(result_rows, base_memo):
+    results_dict = {}
+    result_measurements = {}
+    result_memo_lines = []
+    processed_result_keys = set()
+
+    for row in result_rows:
+        key = _normalize_metric_key(row.get('key', ''))
+        raw_text = str(row.get('value', '')).strip()
+        raw_unit = _normalize_metric_unit(row.get('unit', ''))
+        if not key or not raw_text:
+            continue
+
+        area_mm2 = _parse_area_mm2(row.get('area_mm2', ''), key)
+        processed_result_keys.add(key)
+        repeat_values = _parse_repeat_numeric_values(raw_text)
+
+        if repeat_values:
+            converted_values = []
+            std_unit = ''
+            converted = False
+            for raw_number in repeat_values:
+                converted_number, converted_unit, did_convert = _convert_numeric_metric_value(
+                    key,
+                    raw_number,
+                    raw_unit,
+                    area_mm2,
+                )
+                converted_values.append(converted_number)
+                if converted_unit:
+                    std_unit = converted_unit
+                converted = converted or did_convert
+
+            mean_value = _round_to_1(sum(converted_values) / len(converted_values))
+            std_value = _round_to_1(_sample_std(converted_values))
+            converted_values_rounded = [_round_to_1(value) for value in converted_values]
+            results_dict[key] = mean_value
+            results_dict['{}_std'.format(key)] = std_value
+
+            result_measurements[key] = {
+                'raw_values': repeat_values,
+                'raw_unit': raw_unit,
+                'std_values': converted_values_rounded,
+                'std_unit': std_unit or raw_unit,
+                'std_value': mean_value,
+                'std_dev': std_value,
+                'repeat_count': len(repeat_values),
+                'area_mm2': area_mm2,
+                'converted': converted,
+            }
+
+            raw_value_text = ','.join(_format_metric_number(value) for value in repeat_values)
+            result_memo_lines.append('RAW[{}]={}'.format(key, raw_value_text))
+            result_memo_lines.append('{}_n={}'.format(key, len(repeat_values)))
+            continue
+
+        scalar_value = _parse_scalar_metric_value(raw_text)
+        if isinstance(scalar_value, (int, float)):
+            std_value, std_unit, converted = _convert_numeric_metric_value(
+                key,
+                scalar_value,
+                raw_unit,
+                area_mm2,
+            )
+            if converted:
+                std_value = _round_to_1(std_value)
+            results_dict[key] = std_value
+            result_measurements[key] = {
+                'raw_value': scalar_value,
+                'raw_unit': raw_unit,
+                'std_value': std_value,
+                'std_unit': std_unit or raw_unit,
+                'area_mm2': area_mm2,
+                'converted': converted,
+            }
+        else:
+            results_dict[key] = scalar_value
+            result_measurements[key] = {
+                'raw_text': raw_text,
+                'raw_unit': raw_unit,
+                'std_value': scalar_value,
+                'std_unit': raw_unit,
+                'area_mm2': area_mm2,
+                'converted': False,
+            }
+
+    memo = _append_memo_lines(
+        _strip_repeat_memo_lines(base_memo, processed_result_keys),
+        result_memo_lines,
+    )
+    return results_dict, result_measurements, memo
+
+
 def _append_memo_lines(base_memo, lines):
     memo = (base_memo or '').strip()
     valid_lines = [line for line in lines if line]
@@ -129,7 +301,7 @@ def _collect_experiment_fields():
             all_res_keys.update(exp.results.keys())
 
     cond_fields = [{'key': key, 'val': '', 'type': 'text'} for key in sorted(list(all_cond_keys))]
-    res_fields = [{'key': key, 'val': '', 'type': 'text'} for key in sorted(list(all_res_keys))]
+    res_fields = [{'key': key, 'val': '', 'type': 'text', 'unit': '', 'area_mm2': ''} for key in sorted(list(all_res_keys))]
     return cond_fields, res_fields
 
 
@@ -148,11 +320,29 @@ def _collect_edit_experiment_fields(experiment):
         input_type = 'number' if isinstance(value, (int, float)) and value != '' else 'text'
         cond_fields.append({'key': key, 'val': value, 'type': input_type})
 
+    measurement_map = experiment.result_measurements if isinstance(experiment.result_measurements, dict) else {}
     res_fields = []
     for key in sorted(list(all_res_keys)):
-        value = experiment.results.get(key, '') if isinstance(experiment.results, dict) else ''
-        input_type = 'number' if isinstance(value, (int, float)) and value != '' else 'text'
-        res_fields.append({'key': key, 'val': value, 'type': input_type})
+        measurement = measurement_map.get(key, {}) if isinstance(measurement_map, dict) else {}
+        if isinstance(measurement.get('raw_values'), list) and measurement.get('raw_values'):
+            value = ','.join(_format_metric_number(number) for number in measurement.get('raw_values'))
+            input_type = 'text'
+        elif measurement.get('raw_value') is not None:
+            value = measurement.get('raw_value')
+            input_type = 'number'
+        elif measurement.get('raw_text'):
+            value = measurement.get('raw_text')
+            input_type = 'text'
+        else:
+            value = experiment.results.get(key, '') if isinstance(experiment.results, dict) else ''
+            input_type = 'number' if isinstance(value, (int, float)) and value != '' else 'text'
+        res_fields.append({
+            'key': key,
+            'val': value,
+            'type': input_type,
+            'unit': measurement.get('raw_unit', ''),
+            'area_mm2': '' if measurement.get('area_mm2') in (None, '') else measurement.get('area_mm2'),
+        })
     return cond_fields, res_fields
 
 
@@ -169,6 +359,38 @@ def _build_existing_raw_html(experiment):
             '</label></div>'
         ).format(rf.file.name, rf.id)
     return existing_raw_html
+
+
+def _build_existing_images_html(experiment):
+    existing_images_html = ''
+    for index, image in enumerate(experiment.images.all()):
+        checked = 'checked' if image.is_representative else ''
+        existing_images_html += (
+            '<div style="display: flex; gap: 12px; align-items: center; padding: 8px; '
+            'border: 1px solid var(--border-color); border-radius: 6px; background-color: white;">'
+            '<img src="{}" style="height: 40px; border-radius: 4px;">'
+            '<div style="flex: 1; display: flex; flex-direction: column; gap: 6px;">'
+            '<span style="font-size: 0.875rem; color: var(--text-main);">Image #{}</span>'
+            '<input type="hidden" name="existing_image_ids[]" value="{}">'
+            '<input type="text" name="existing_image_descs[]" value="{}" placeholder="Image description" '
+            'style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">'
+            '</div>'
+            '<label style="color: #047857; font-size: 0.875rem; display: flex; align-items: center; gap: 4px; cursor: pointer; margin-right: 12px;">'
+            '<input type="checkbox" name="representative_image_ids[]" value="{}" {}> Representative'
+            '</label>'
+            '<label style="color: #EF4444; font-size: 0.875rem; display: flex; align-items: center; gap: 4px; cursor: pointer;">'
+            '<input type="checkbox" name="delete_image_ids[]" value="{}"> Delete'
+            '</label></div>'
+        ).format(
+            image.image.url,
+            index + 1,
+            image.id,
+            html_escape(image.description or ''),
+            image.id,
+            checked,
+            image.id,
+        )
+    return existing_images_html
 
 
 def _serialize_experiment_image(image):
@@ -241,6 +463,7 @@ def _serialize_experiment_payload(experiment):
     if not experiment:
         return ''
 
+    measurement_map = experiment.result_measurements if isinstance(experiment.result_measurements, dict) else {}
     payload = {
         'formulation_id': experiment.formulation_id,
         'test_type': experiment.test_type,
@@ -257,8 +480,33 @@ def _serialize_experiment_payload(experiment):
         'results': [
             {
                 'key': key,
-                'value': value,
-                'type': 'number' if isinstance(value, (int, float)) else 'text',
+                'value': (
+                    ', '.join(_format_metric_number(number) for number in measurement_map.get(key, {}).get('raw_values', []))
+                    if isinstance(measurement_map.get(key, {}).get('raw_values'), list) and measurement_map.get(key, {}).get('raw_values')
+                    else (
+                        measurement_map.get(key, {}).get('raw_value')
+                        if measurement_map.get(key, {}).get('raw_value') is not None
+                        else (
+                            measurement_map.get(key, {}).get('raw_text')
+                            if measurement_map.get(key, {}).get('raw_text')
+                            else value
+                        )
+                    )
+                ),
+                'type': (
+                    'number'
+                    if isinstance(measurement_map.get(key, {}).get('raw_value'), (int, float))
+                    or (
+                        not (
+                            isinstance(measurement_map.get(key, {}).get('raw_values'), list)
+                            and measurement_map.get(key, {}).get('raw_values')
+                        )
+                        and isinstance(value, (int, float))
+                    )
+                    else 'text'
+                ),
+                'unit': measurement_map.get(key, {}).get('raw_unit', ''),
+                'area_mm2': measurement_map.get(key, {}).get('area_mm2', ''),
             }
             for key, value in (experiment.results.items() if isinstance(experiment.results, dict) else [])
         ],
@@ -794,30 +1042,33 @@ def experiment_add(request):
             if k and v:
                 conditions_dict[k] = _parse_scalar_metric_value(v)
 
-        # Handle dynamic result metrics
-        results_dict = {}
-        result_memo_lines = []
-        processed_result_keys = set()
-        res_keys = request.POST.getlist('result_keys[]')
-        res_values = request.POST.getlist('result_values[]')
-        for k, v in zip(res_keys, res_values):
-            k = _normalize_metric_key(k)
-            v = str(v).strip()
-            if k and v:
-                processed_result_keys.add(k)
-                repeat_values = _parse_repeat_numeric_values(v)
-                if repeat_values:
-                    mean_value = sum(repeat_values) / len(repeat_values)
-                    results_dict[k] = mean_value
-                    results_dict['{}_std'.format(k)] = _sample_std(repeat_values)
-                    raw_value_text = ','.join(_format_metric_number(value) for value in repeat_values)
-                    result_memo_lines.append('RAW[{}]={}'.format(k, raw_value_text))
-                    result_memo_lines.append('{}_n={}'.format(k, len(repeat_values)))
-                else:
-                    results_dict[k] = _parse_scalar_metric_value(v)
-                
-        base_memo = _strip_repeat_memo_lines(request.POST.get('memo', ''), processed_result_keys)
-        memo = _append_memo_lines(base_memo, result_memo_lines)
+        result_rows = _build_result_rows(
+            request.POST.getlist('result_keys[]'),
+            request.POST.getlist('result_values[]'),
+            request.POST.getlist('result_units[]'),
+            request.POST.getlist('result_area_mm2[]'),
+        )
+        try:
+            results_dict, result_measurements, memo = _build_results_payload(
+                result_rows,
+                request.POST.get('memo', ''),
+            )
+        except ValueError as exc:
+            messages.error(request, str(exc))
+            formulations = _get_formulation_queryset()
+            cond_fields, res_fields = _collect_experiment_fields()
+            return render(request, 'experiments/form.html', {
+                'formulations': formulations,
+                'formulation_picker_json': _serialize_formulation_picker_data(formulations),
+                'selected_formulation_id': formulation_id or '',
+                'cond_fields': cond_fields,
+                'res_fields': res_fields,
+                'evaluation_date': request.POST.get('evaluation_date', ''),
+                'form_data': request.POST,
+                'previous_experiment_json': _serialize_experiment_payload(
+                    Experiment.objects.order_by('-created_at').first()
+                ),
+            })
         
         # Create base experiment record
         experiment = Experiment.objects.create(
@@ -826,6 +1077,7 @@ def experiment_add(request):
             evaluation_date=evaluation_date,
             conditions=conditions_dict,
             results=results_dict,
+            result_measurements=result_measurements,
             memo=memo
         )
         
@@ -902,36 +1154,29 @@ def experiment_batch_add(request):
                     continue
                 conditions[key] = _parse_scalar_metric_value(value)
 
-            results = {}
-            result_memo_lines = []
-            processed_result_keys = set()
-            for result in item.get('results', []):
-                key = _normalize_metric_key(result.get('key', ''))
-                value = str(result.get('value', '')).strip()
-                if not key or not value:
-                    continue
-                processed_result_keys.add(key)
-                repeat_values = _parse_repeat_numeric_values(value)
-                if repeat_values:
-                    mean_value = sum(repeat_values) / len(repeat_values)
-                    results[key] = mean_value
-                    results['{}_std'.format(key)] = _sample_std(repeat_values)
-                    raw_value_text = ','.join(_format_metric_number(number) for number in repeat_values)
-                    result_memo_lines.append('RAW[{}]={}'.format(key, raw_value_text))
-                    result_memo_lines.append('{}_n={}'.format(key, len(repeat_values)))
-                else:
-                    results[key] = _parse_scalar_metric_value(value)
+            result_rows = _build_result_rows(
+                [result.get('key', '') for result in item.get('results', [])],
+                [result.get('value', '') for result in item.get('results', [])],
+                [result.get('unit', '') for result in item.get('results', [])],
+                [result.get('area_mm2', '') for result in item.get('results', [])],
+            )
+            try:
+                results, result_measurements, memo = _build_results_payload(
+                    result_rows,
+                    (item.get('memo') or '').strip(),
+                )
+            except ValueError as exc:
+                messages.error(request, 'Batch item skipped ({}): {}'.format(test_type, str(exc)))
+                continue
 
             Experiment.objects.create(
                 formulation_id=formulation_id,
                 test_type=test_type,
                 evaluation_date=evaluation_date,
-                memo=_append_memo_lines(
-                    _strip_repeat_memo_lines((item.get('memo') or '').strip(), processed_result_keys),
-                    result_memo_lines,
-                ),
+                memo=memo,
                 conditions=conditions,
                 results=results,
+                result_measurements=result_measurements,
             )
             created_count += 1
 
@@ -1185,32 +1430,40 @@ def experiment_edit(request, pk):
                 conditions_dict[k] = _parse_scalar_metric_value(v)
         experiment.conditions = conditions_dict
 
-        # Handle dynamic result metrics
-        results_dict = {}
-        result_memo_lines = []
-        processed_result_keys = set()
-        res_keys = request.POST.getlist('result_keys[]')
-        res_values = request.POST.getlist('result_values[]')
-        for k, v in zip(res_keys, res_values):
-            k = _normalize_metric_key(k)
-            v = str(v).strip()
-            if k and v:
-                processed_result_keys.add(k)
-                repeat_values = _parse_repeat_numeric_values(v)
-                if repeat_values:
-                    mean_value = sum(repeat_values) / len(repeat_values)
-                    results_dict[k] = mean_value
-                    results_dict['{}_std'.format(k)] = _sample_std(repeat_values)
-                    raw_value_text = ','.join(_format_metric_number(value) for value in repeat_values)
-                    result_memo_lines.append('RAW[{}]={}'.format(k, raw_value_text))
-                    result_memo_lines.append('{}_n={}'.format(k, len(repeat_values)))
-                else:
-                    results_dict[k] = _parse_scalar_metric_value(v)
-        experiment.results = results_dict
-        experiment.memo = _append_memo_lines(
-            _strip_repeat_memo_lines(request.POST.get('memo', ''), processed_result_keys),
-            result_memo_lines,
+        result_rows = _build_result_rows(
+            request.POST.getlist('result_keys[]'),
+            request.POST.getlist('result_values[]'),
+            request.POST.getlist('result_units[]'),
+            request.POST.getlist('result_area_mm2[]'),
         )
+        try:
+            results_dict, result_measurements, memo = _build_results_payload(
+                result_rows,
+                request.POST.get('memo', ''),
+            )
+        except ValueError as exc:
+            messages.error(request, str(exc))
+            formulations = _get_formulation_queryset()
+            cond_fields, res_fields = _collect_edit_experiment_fields(experiment)
+            existing_images_html = _build_existing_images_html(experiment)
+            existing_raw_html = _build_existing_raw_html(experiment)
+            porosity_images, general_images = _get_experiment_image_groups(experiment)
+            return render(request, 'experiments/form.html', {
+                'experiment': experiment,
+                'next_url': next_url,
+                'formulations': formulations,
+                'formulation_picker_json': _serialize_formulation_picker_data(formulations),
+                'selected_formulation_id': experiment.formulation_id or '',
+                'cond_fields': cond_fields,
+                'res_fields': res_fields,
+                'porosity_images': porosity_images,
+                'general_images': general_images,
+                'existing_images_html': _build_existing_images_html(experiment),
+                'existing_raw_html': _build_existing_raw_html(experiment),
+            })
+        experiment.results = results_dict
+        experiment.result_measurements = result_measurements
+        experiment.memo = memo
                 
         experiment.save()
 
@@ -1286,6 +1539,9 @@ def experiment_edit(request, pk):
             '</label></div>'
         ).format(rf.file.name, rf.id)
     
+    existing_images_html = _build_existing_images_html(experiment)
+    existing_raw_html = _build_existing_raw_html(experiment)
+
     return render(request, 'experiments/form.html', {
         'experiment': experiment,
         'next_url': next_url,

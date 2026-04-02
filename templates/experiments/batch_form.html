@@ -85,6 +85,12 @@ document.addEventListener('DOMContentLoaded', function () {
         const row = document.createElement('div');
         row.className = `${kind}-row`;
         row.style.cssText = 'display:flex; gap:8px; margin-bottom:8px;';
+        const extraInputs = kind === 'result'
+            ? `
+                <input type="text" class="${kind}-unit" placeholder="Unit (e.g. kgf)" value="${(item && item.unit) || ''}" style="width:130px; padding:8px; border:1px solid var(--border-color); border-radius:4px;">
+                <input type="number" step="any" min="0" class="${kind}-area" placeholder="Area (mm²)" value="${(item && item.area_mm2) || ''}" style="width:130px; padding:8px; border:1px solid var(--border-color); border-radius:4px;">
+            `
+            : '';
         row.innerHTML = `
             <input type="text" class="${kind}-key" placeholder="${kind === 'condition' ? 'Condition name' : 'Metric name'}" value="${(item && item.key) || ''}" style="flex:1; padding:8px; border:1px solid var(--border-color); border-radius:4px;">
             <select class="${kind}-type" style="width:110px; padding:8px; border:1px solid var(--border-color); border-radius:4px; background:white;">
@@ -92,6 +98,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 <option value="text">Text</option>
             </select>
             <input type="text" class="${kind}-value" placeholder="Value" value="${item && item.value !== undefined ? item.value : ''}" style="flex:1; padding:8px; border:1px solid var(--border-color); border-radius:4px;">
+            ${extraInputs}
             <button type="button" class="remove-row-btn" style="background:none; border:none; color:#EF4444; font-size:1.2rem; cursor:pointer;">&times;</button>
         `;
         const typeSelect = row.querySelector(`.${kind}-type`);
@@ -191,7 +198,9 @@ document.addEventListener('DOMContentLoaded', function () {
                 return {
                     key: row.querySelector('.result-key').value.trim(),
                     type: row.querySelector('.result-type').value,
-                    value: row.querySelector('.result-value').value.trim()
+                    value: row.querySelector('.result-value').value.trim(),
+                    unit: (row.querySelector('.result-unit') ? row.querySelector('.result-unit').value : '').trim(),
+                    area_mm2: (row.querySelector('.result-area') ? row.querySelector('.result-area').value : '').trim(),
                 };
             }).filter(function (item) { return item.key || item.value; })
         };

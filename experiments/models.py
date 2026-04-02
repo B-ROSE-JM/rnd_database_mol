@@ -9,6 +9,12 @@ class Experiment(models.Model):
     
     conditions = jsonfield.JSONField(default=dict, blank=True, dump_kwargs={'ensure_ascii': False}, help_text="Dynamic conditions like RPM, Temp, etc.")
     results = jsonfield.JSONField(default=dict, blank=True, dump_kwargs={'ensure_ascii': False}, help_text="Dynamic results like Yield, Viscosity, etc.")
+    result_measurements = jsonfield.JSONField(
+        default=dict,
+        blank=True,
+        dump_kwargs={'ensure_ascii': False},
+        help_text="Per-metric raw/std values, units, and conversion context."
+    )
     memo = models.TextField(blank=True, default='', help_text="SOP, observations, or general notes")
     
     created_at = models.DateTimeField(auto_now_add=True)
