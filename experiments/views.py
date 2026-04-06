@@ -58,21 +58,25 @@ def _parse_scalar_metric_value(raw_value):
 def _parse_repeat_numeric_values(raw_value):
     text = str(raw_value).strip()
     if not text:
-        return None
+        return None, []
     if ',' not in text and not re.search(r'\s+', text):
-        return None
+        return None, []
 
     tokens = [token for token in re.split(r'[\s,]+', text) if token]
     if len(tokens) < 2:
-        return None
+        return None, []
 
     parsed = []
+    invalid_tokens = []
     for token in tokens:
         try:
             parsed.append(float(token))
         except ValueError:
-            return None
-    return parsed
+            invalid_tokens.append(token)
+
+    if len(parsed) >= 1:
+        return parsed, invalid_tokens
+    return None, invalid_tokens
 
 
 def _sample_std(values):
@@ -89,6 +93,15 @@ def _format_metric_number(value):
 
 def _round_to_1(value):
     return round(float(value), 1)
+
+
+def _format_area_mm2_value(value):
+    if value in (None, ''):
+        return ''
+    try:
+        return _format_metric_number(float(value))
+    except (TypeError, ValueError):
+        return str(value).strip()
 
 
 _STRESS_METRIC_KEYWORDS = ['strength', 'stress', 'pressure', '강도', '응력', '압력']
@@ -171,6 +184,7 @@ def _build_results_payload(result_rows, base_memo):
     result_measurements = {}
     result_memo_lines = []
     processed_result_keys = set()
+    parse_warnings = []
 
     for row in result_rows:
         key = _normalize_metric_key(row.get('key', ''))
@@ -181,9 +195,17 @@ def _build_results_payload(result_rows, base_memo):
 
         area_mm2 = _parse_area_mm2(row.get('area_mm2', ''), key)
         processed_result_keys.add(key)
-        repeat_values = _parse_repeat_numeric_values(raw_text)
+        repeat_values, invalid_tokens = _parse_repeat_numeric_values(raw_text)
 
-        if repeat_values:
+        if invalid_tokens:
+            token_preview = ', '.join(invalid_tokens[:5])
+            if len(invalid_tokens) > 5:
+                token_preview = '{} ...'.format(token_preview)
+            parse_warnings.append(
+                "Metric '{}' ignored non-numeric token(s): {}.".format(key, token_preview)
+            )
+
+        if repeat_values and len(repeat_values) >= 2:
             converted_values = []
             std_unit = ''
             converted = False
@@ -222,7 +244,8 @@ def _build_results_payload(result_rows, base_memo):
             result_memo_lines.append('{}_n={}'.format(key, len(repeat_values)))
             continue
 
-        scalar_value = _parse_scalar_metric_value(raw_text)
+        scalar_seed = repeat_values[0] if repeat_values and len(repeat_values) == 1 else raw_text
+        scalar_value = scalar_seed if isinstance(scalar_seed, (int, float)) else _parse_scalar_metric_value(scalar_seed)
         if isinstance(scalar_value, (int, float)):
             std_value, std_unit, converted = _convert_numeric_metric_value(
                 key,
@@ -256,7 +279,64 @@ def _build_results_payload(result_rows, base_memo):
         _strip_repeat_memo_lines(base_memo, processed_result_keys),
         result_memo_lines,
     )
-    return results_dict, result_measurements, memo
+    return results_dict, result_measurements, memo, parse_warnings
+
+
+def _push_result_parse_warnings(request, warnings, prefix=''):
+    cleaned_warnings = []
+    seen = set()
+    for warning in warnings or []:
+        text = str(warning or '').strip()
+        if not text or text in seen:
+            continue
+        seen.add(text)
+        cleaned_warnings.append(text)
+
+    if not cleaned_warnings:
+        return
+
+    preview = cleaned_warnings[:3]
+    message = ' '.join(preview)
+    remaining_count = len(cleaned_warnings) - len(preview)
+    if remaining_count > 0:
+        message = '{} (+{} more)'.format(message, remaining_count)
+    if prefix:
+        message = '{} {}'.format(prefix.strip(), message)
+    messages.warning(request, message)
+
+
+def _build_result_defaults_payload(limit=200):
+    defaults = {
+        'global': {'unit': '', 'area_mm2': ''},
+        'per_metric': {},
+    }
+
+    experiments = Experiment.objects.order_by('-created_at')[:limit]
+    for experiment in experiments:
+        measurement_map = experiment.result_measurements if isinstance(experiment.result_measurements, dict) else {}
+        if not measurement_map:
+            continue
+
+        for metric_key, measurement in measurement_map.items():
+            if not isinstance(measurement, dict):
+                continue
+
+            normalized_key = _normalize_metric_key(metric_key)
+            raw_unit = _normalize_metric_unit(measurement.get('raw_unit', ''))
+            area_mm2 = _format_area_mm2_value(measurement.get('area_mm2'))
+
+            if normalized_key and normalized_key not in defaults['per_metric'] and (raw_unit or area_mm2):
+                defaults['per_metric'][normalized_key] = {
+                    'unit': raw_unit,
+                    'area_mm2': area_mm2,
+                }
+
+            if not defaults['global']['unit'] and raw_unit:
+                defaults['global']['unit'] = raw_unit
+            if defaults['global']['area_mm2'] == '' and area_mm2 != '':
+                defaults['global']['area_mm2'] = area_mm2
+
+    return defaults
 
 
 def _append_memo_lines(base_memo, lines):
@@ -291,7 +371,7 @@ def _strip_repeat_memo_lines(base_memo, metric_keys):
     return '\n'.join(kept_lines)
 
 
-def _collect_experiment_fields():
+def _collect_experiment_fields(result_defaults=None):
     all_cond_keys = set()
     all_res_keys = set()
     for exp in Experiment.objects.all():
@@ -301,11 +381,21 @@ def _collect_experiment_fields():
             all_res_keys.update(exp.results.keys())
 
     cond_fields = [{'key': key, 'val': '', 'type': 'text'} for key in sorted(list(all_cond_keys))]
+    per_metric_defaults = (result_defaults or {}).get('per_metric', {})
+    global_defaults = (result_defaults or {}).get('global', {})
     res_fields = [{'key': key, 'val': '', 'type': 'text', 'unit': '', 'area_mm2': ''} for key in sorted(list(all_res_keys))]
+    for field in res_fields:
+        metric_defaults = per_metric_defaults.get(_normalize_metric_key(field.get('key')), {})
+        default_unit = metric_defaults.get('unit') or global_defaults.get('unit', '')
+        default_area = metric_defaults.get('area_mm2')
+        if default_area in (None, ''):
+            default_area = global_defaults.get('area_mm2', '')
+        field['unit'] = default_unit
+        field['area_mm2'] = default_area
     return cond_fields, res_fields
 
 
-def _collect_edit_experiment_fields(experiment):
+def _collect_edit_experiment_fields(experiment, result_defaults=None):
     all_cond_keys = set()
     all_res_keys = set()
     for exp in Experiment.objects.all():
@@ -321,9 +411,16 @@ def _collect_edit_experiment_fields(experiment):
         cond_fields.append({'key': key, 'val': value, 'type': input_type})
 
     measurement_map = experiment.result_measurements if isinstance(experiment.result_measurements, dict) else {}
+    per_metric_defaults = (result_defaults or {}).get('per_metric', {})
+    global_defaults = (result_defaults or {}).get('global', {})
     res_fields = []
     for key in sorted(list(all_res_keys)):
         measurement = measurement_map.get(key, {}) if isinstance(measurement_map, dict) else {}
+        metric_defaults = per_metric_defaults.get(_normalize_metric_key(key), {})
+        default_unit = metric_defaults.get('unit') or global_defaults.get('unit', '')
+        default_area = metric_defaults.get('area_mm2')
+        if default_area in (None, ''):
+            default_area = global_defaults.get('area_mm2', '')
         if isinstance(measurement.get('raw_values'), list) and measurement.get('raw_values'):
             value = ','.join(_format_metric_number(number) for number in measurement.get('raw_values'))
             input_type = 'text'
@@ -340,8 +437,10 @@ def _collect_edit_experiment_fields(experiment):
             'key': key,
             'val': value,
             'type': input_type,
-            'unit': measurement.get('raw_unit', ''),
-            'area_mm2': '' if measurement.get('area_mm2') in (None, '') else measurement.get('area_mm2'),
+            'unit': measurement.get('raw_unit', '') or default_unit,
+            'area_mm2': _format_area_mm2_value(measurement.get('area_mm2'))
+            if measurement.get('area_mm2') not in (None, '')
+            else default_area,
         })
     return cond_fields, res_fields
 
@@ -1010,6 +1109,8 @@ def experiment_list(request):
 
 @require_permission('experiments.add_experiment')
 def experiment_add(request):
+    result_defaults = _build_result_defaults_payload()
+
     if request.method == 'POST':
         formulation_id = request.POST.get('formulation_id')
         test_type = request.POST.get('test_type')
@@ -1018,7 +1119,7 @@ def experiment_add(request):
         except ValueError as exc:
             messages.error(request, str(exc))
             formulations = _get_formulation_queryset()
-            cond_fields, res_fields = _collect_experiment_fields()
+            cond_fields, res_fields = _collect_experiment_fields(result_defaults)
             return render(request, 'experiments/form.html', {
                 'formulations': formulations,
                 'formulation_picker_json': _serialize_formulation_picker_data(formulations),
@@ -1027,6 +1128,7 @@ def experiment_add(request):
                 'res_fields': res_fields,
                 'evaluation_date': request.POST.get('evaluation_date', ''),
                 'form_data': request.POST,
+                'result_defaults_json': json.dumps(result_defaults),
                 'previous_experiment_json': _serialize_experiment_payload(
                     Experiment.objects.order_by('-created_at').first()
                 ),
@@ -1049,14 +1151,14 @@ def experiment_add(request):
             request.POST.getlist('result_area_mm2[]'),
         )
         try:
-            results_dict, result_measurements, memo = _build_results_payload(
+            results_dict, result_measurements, memo, parse_warnings = _build_results_payload(
                 result_rows,
                 request.POST.get('memo', ''),
             )
         except ValueError as exc:
             messages.error(request, str(exc))
             formulations = _get_formulation_queryset()
-            cond_fields, res_fields = _collect_experiment_fields()
+            cond_fields, res_fields = _collect_experiment_fields(result_defaults)
             return render(request, 'experiments/form.html', {
                 'formulations': formulations,
                 'formulation_picker_json': _serialize_formulation_picker_data(formulations),
@@ -1065,6 +1167,7 @@ def experiment_add(request):
                 'res_fields': res_fields,
                 'evaluation_date': request.POST.get('evaluation_date', ''),
                 'form_data': request.POST,
+                'result_defaults_json': json.dumps(result_defaults),
                 'previous_experiment_json': _serialize_experiment_payload(
                     Experiment.objects.order_by('-created_at').first()
                 ),
@@ -1079,6 +1182,12 @@ def experiment_add(request):
             results=results_dict,
             result_measurements=result_measurements,
             memo=memo
+        )
+
+        _push_result_parse_warnings(
+            request,
+            parse_warnings,
+            prefix='Some mixed metric values were auto-cleaned.',
         )
         
         _save_experiment_uploaded_images(experiment, request)
@@ -1096,7 +1205,7 @@ def experiment_add(request):
         
     formulations = _get_formulation_queryset()
     
-    cond_fields, res_fields = _collect_experiment_fields()
+    cond_fields, res_fields = _collect_experiment_fields(result_defaults)
     
     return render(request, 'experiments/form.html', {
         'formulations': formulations,
@@ -1108,6 +1217,7 @@ def experiment_add(request):
         'porosity_images': [],
         'general_images': [],
         'existing_raw_html': '',
+        'result_defaults_json': json.dumps(result_defaults),
         'previous_experiment_json': _serialize_experiment_payload(
             Experiment.objects.order_by('-created_at').first()
         ),
@@ -1117,6 +1227,7 @@ def experiment_add(request):
 @require_permission('experiments.add_experiment')
 def experiment_batch_add(request):
     formulations = _get_formulation_queryset()
+    result_defaults = _build_result_defaults_payload()
 
     if request.method == 'POST':
         try:
@@ -1125,7 +1236,7 @@ def experiment_batch_add(request):
             payload = json.loads(request.POST.get('batch_payload') or '[]')
         except (ValueError, json.JSONDecodeError) as exc:
             messages.error(request, str(exc))
-            cond_fields, res_fields = _collect_experiment_fields()
+            cond_fields, res_fields = _collect_experiment_fields(result_defaults)
             return render(request, 'experiments/batch_form.html', {
                 'formulations': formulations,
                 'formulation_picker_json': _serialize_formulation_picker_data(formulations),
@@ -1134,12 +1245,14 @@ def experiment_batch_add(request):
                 'res_fields': res_fields,
                 'evaluation_date': request.POST.get('evaluation_date', ''),
                 'batch_payload': request.POST.get('batch_payload', '[]'),
+                'result_defaults_json': json.dumps(result_defaults),
                 'previous_experiment_json': _serialize_experiment_payload(
                     Experiment.objects.order_by('-created_at').first()
                 ),
             })
 
         created_count = 0
+        parse_warnings = []
         for item in payload:
             formulation_id = item.get('formulation_id') or common_formulation_id
             test_type = (item.get('test_type') or '').strip()
@@ -1161,13 +1274,16 @@ def experiment_batch_add(request):
                 [result.get('area_mm2', '') for result in item.get('results', [])],
             )
             try:
-                results, result_measurements, memo = _build_results_payload(
+                results, result_measurements, memo, item_warnings = _build_results_payload(
                     result_rows,
                     (item.get('memo') or '').strip(),
                 )
             except ValueError as exc:
                 messages.error(request, 'Batch item skipped ({}): {}'.format(test_type, str(exc)))
                 continue
+
+            for warning in item_warnings:
+                parse_warnings.append('[{}] {}'.format(test_type, warning))
 
             Experiment.objects.create(
                 formulation_id=formulation_id,
@@ -1180,10 +1296,15 @@ def experiment_batch_add(request):
             )
             created_count += 1
 
+        _push_result_parse_warnings(
+            request,
+            parse_warnings,
+            prefix='Batch mixed metric values were auto-cleaned.',
+        )
         messages.success(request, '{} experiments logged successfully.'.format(created_count))
         return redirect('experiments:list')
 
-    cond_fields, res_fields = _collect_experiment_fields()
+    cond_fields, res_fields = _collect_experiment_fields(result_defaults)
     return render(request, 'experiments/batch_form.html', {
         'formulations': formulations,
         'formulation_picker_json': _serialize_formulation_picker_data(formulations),
@@ -1192,6 +1313,7 @@ def experiment_batch_add(request):
         'res_fields': res_fields,
         'evaluation_date': '',
         'batch_payload': '[]',
+        'result_defaults_json': json.dumps(result_defaults),
         'previous_experiment_json': _serialize_experiment_payload(
             Experiment.objects.order_by('-created_at').first()
         ),
@@ -1368,6 +1490,30 @@ def experiment_delete(request, pk):
 def experiment_edit(request, pk):
     experiment = get_object_or_404(Experiment, pk=pk)
     next_url = _get_safe_next_url(request)
+    result_defaults = _build_result_defaults_payload()
+
+    def render_edit_form(form_data=None):
+        formulations = _get_formulation_queryset()
+        cond_fields, res_fields = _collect_edit_experiment_fields(experiment, result_defaults)
+        porosity_images, general_images = _get_experiment_image_groups(experiment)
+        return render(request, 'experiments/form.html', {
+            'experiment': experiment,
+            'next_url': next_url,
+            'formulations': formulations,
+            'formulation_picker_json': _serialize_formulation_picker_data(formulations),
+            'selected_formulation_id': experiment.formulation_id or '',
+            'cond_fields': cond_fields,
+            'res_fields': res_fields,
+            'porosity_images': porosity_images,
+            'general_images': general_images,
+            'existing_images_html': _build_existing_images_html(experiment),
+            'existing_raw_html': _build_existing_raw_html(experiment),
+            'result_defaults_json': json.dumps(result_defaults),
+            'form_data': form_data,
+            'previous_experiment_json': _serialize_experiment_payload(
+                Experiment.objects.order_by('-created_at').first()
+            ),
+        })
 
     if request.method == 'POST':
         experiment.formulation_id = request.POST.get('formulation_id')
@@ -1376,8 +1522,7 @@ def experiment_edit(request, pk):
             experiment.evaluation_date = _normalize_short_date(request.POST.get('evaluation_date'))
         except ValueError as exc:
             messages.error(request, str(exc))
-            formulations = _get_formulation_queryset()
-            cond_fields, res_fields = _collect_edit_experiment_fields(experiment)
+            return render_edit_form(request.POST)
             existing_images_html = ''
             for i, img in enumerate(experiment.images.all()):
                 checked = 'checked' if img.is_representative else ''
@@ -1393,31 +1538,7 @@ def experiment_edit(request, pk):
                     '<input type="checkbox" name="delete_image_ids[]" value="{}"> Delete'
                     '</label></div>'
                 ).format(img.image.url, i + 1, img.id, checked, img.id)
-            existing_raw_html = ''
-            for rf in experiment.raw_files.all():
-                existing_raw_html += (
-                    '<div style="display: flex; gap: 12px; align-items: center; padding: 8px; '
-                    'border: 1px solid var(--border-color); border-radius: 6px; background-color: white;">'
-                    '<i class="fas fa-file-csv" style="color: #10B981; font-size: 1.5rem;"></i>'
-                    '<span style="flex: 1; font-size: 0.875rem; color: var(--text-main);">{}</span>'
-                    '<label style="color: #EF4444; font-size: 0.875rem; display: flex; align-items: center; gap: 4px; cursor: pointer;">'
-                    '<input type="checkbox" name="delete_raw_ids[]" value="{}"> Delete'
-                    '</label></div>'
-                ).format(rf.file.name, rf.id)
-            porosity_images, general_images = _get_experiment_image_groups(experiment)
-            return render(request, 'experiments/form.html', {
-                'experiment': experiment,
-                'next_url': next_url,
-                'formulations': formulations,
-                'formulation_picker_json': _serialize_formulation_picker_data(formulations),
-                'selected_formulation_id': experiment.formulation_id or '',
-                'cond_fields': cond_fields,
-                'res_fields': res_fields,
-                'porosity_images': porosity_images,
-                'general_images': general_images,
-                'existing_images_html': existing_images_html,
-                'existing_raw_html': existing_raw_html,
-            })
+            return render_edit_form(request.POST)
         
         # Handle dynamic conditions
         conditions_dict = {}
@@ -1437,35 +1558,23 @@ def experiment_edit(request, pk):
             request.POST.getlist('result_area_mm2[]'),
         )
         try:
-            results_dict, result_measurements, memo = _build_results_payload(
+            results_dict, result_measurements, memo, parse_warnings = _build_results_payload(
                 result_rows,
                 request.POST.get('memo', ''),
             )
         except ValueError as exc:
             messages.error(request, str(exc))
-            formulations = _get_formulation_queryset()
-            cond_fields, res_fields = _collect_edit_experiment_fields(experiment)
-            existing_images_html = _build_existing_images_html(experiment)
-            existing_raw_html = _build_existing_raw_html(experiment)
-            porosity_images, general_images = _get_experiment_image_groups(experiment)
-            return render(request, 'experiments/form.html', {
-                'experiment': experiment,
-                'next_url': next_url,
-                'formulations': formulations,
-                'formulation_picker_json': _serialize_formulation_picker_data(formulations),
-                'selected_formulation_id': experiment.formulation_id or '',
-                'cond_fields': cond_fields,
-                'res_fields': res_fields,
-                'porosity_images': porosity_images,
-                'general_images': general_images,
-                'existing_images_html': _build_existing_images_html(experiment),
-                'existing_raw_html': _build_existing_raw_html(experiment),
-            })
+            return render_edit_form(request.POST)
         experiment.results = results_dict
         experiment.result_measurements = result_measurements
         experiment.memo = memo
                 
         experiment.save()
+        _push_result_parse_warnings(
+            request,
+            parse_warnings,
+            prefix='Some mixed metric values were auto-cleaned.',
+        )
 
         existing_image_ids = request.POST.getlist('existing_image_ids[]')
         existing_image_descs = request.POST.getlist('existing_image_descs[]')
@@ -1502,7 +1611,7 @@ def experiment_edit(request, pk):
         
     formulations = _get_formulation_queryset()
     
-    cond_fields, res_fields = _collect_edit_experiment_fields(experiment)
+    cond_fields, res_fields = _collect_edit_experiment_fields(experiment, result_defaults)
     porosity_images, general_images = _get_experiment_image_groups(experiment)
     
     # Pre-render existing files HTML to avoid VSCode formatter breaking template tags
@@ -1539,19 +1648,4 @@ def experiment_edit(request, pk):
             '</label></div>'
         ).format(rf.file.name, rf.id)
     
-    existing_images_html = _build_existing_images_html(experiment)
-    existing_raw_html = _build_existing_raw_html(experiment)
-
-    return render(request, 'experiments/form.html', {
-        'experiment': experiment,
-        'next_url': next_url,
-        'formulations': formulations,
-        'formulation_picker_json': _serialize_formulation_picker_data(formulations),
-        'selected_formulation_id': experiment.formulation_id or '',
-        'cond_fields': cond_fields,
-        'res_fields': res_fields,
-        'porosity_images': porosity_images,
-        'general_images': general_images,
-        'existing_images_html': existing_images_html,
-        'existing_raw_html': existing_raw_html
-    })
+    return render_edit_form()

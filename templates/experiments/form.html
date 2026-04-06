@@ -439,6 +439,7 @@
         });
 
         const previousExperiment = {{ previous_experiment_json|default:'null'|safe }};
+        const resultDefaults = {{ result_defaults_json|default:'{"global":{"unit":"","area_mm2":""},"per_metric":{}}'|safe }};
         const formulationPickerData = {{ formulation_picker_json|default:'[]'|safe }};
         const experimentForm = document.querySelector('form');
         const formulationPicker = window.RndFormulationPicker.create({
@@ -537,8 +538,45 @@
         const addResBtn = document.getElementById('addResultBtn');
         let resCount = resContainer.querySelectorAll('.field-group').length;
 
+        function normalizeMetricKey(value) {
+            return (value || '').trim().toLowerCase();
+        }
+
+        function getResultDefaults(metricKey) {
+            const normalizedKey = normalizeMetricKey(metricKey);
+            const perMetric = (resultDefaults && resultDefaults.per_metric) || {};
+            const globalDefaults = (resultDefaults && resultDefaults.global) || {};
+            const metricDefaults = (normalizedKey && perMetric[normalizedKey]) ? perMetric[normalizedKey] : {};
+            return {
+                unit: (metricDefaults.unit || globalDefaults.unit || '').trim(),
+                area_mm2: (metricDefaults.area_mm2 || globalDefaults.area_mm2 || '').toString().trim(),
+            };
+        }
+
+        function applyResultDefaultsToRow(row, metricKey) {
+            if (!row) return;
+            const unitInput = row.querySelector('input[name="result_units[]"]');
+            const areaInput = row.querySelector('input[name="result_area_mm2[]"]');
+            if (!unitInput || !areaInput) return;
+            const defaults = getResultDefaults(metricKey);
+
+            if (!unitInput.value.trim() && defaults.unit) {
+                unitInput.value = defaults.unit;
+            }
+            if (!areaInput.value.trim() && defaults.area_mm2) {
+                areaInput.value = defaults.area_mm2;
+            }
+        }
+
         // Attach listeners to pre-populated rows
         resContainer.querySelectorAll('.field-group').forEach(group => {
+            const metricInput = group.querySelector('input[name="result_keys[]"]');
+            if (metricInput) {
+                applyResultDefaultsToRow(group, metricInput.value);
+                metricInput.addEventListener('blur', function () {
+                    applyResultDefaultsToRow(group, metricInput.value);
+                });
+            }
             group.querySelector('.remove-btn').addEventListener('click', function () {
                 resContainer.removeChild(group);
                 resCount--;
@@ -581,6 +619,12 @@
                 else valInput.removeAttribute('step');
             });
 
+            const keyInput = fieldGroup.querySelector('input[name="result_keys[]"]');
+            keyInput.addEventListener('blur', function () {
+                applyResultDefaultsToRow(fieldGroup, keyInput.value);
+            });
+            applyResultDefaultsToRow(fieldGroup, '');
+
             resContainer.appendChild(fieldGroup);
             resCount++;
 
@@ -604,10 +648,6 @@
                 typeSelect.value = item.type || 'text';
                 typeSelect.dispatchEvent(new Event('change'));
                 latestGroup.querySelector('.val-input').value = item.value ?? '';
-                const unitInput = latestGroup.querySelector('input[name="result_units[]"]');
-                if (unitInput) unitInput.value = item.unit || '';
-                const areaInput = latestGroup.querySelector('input[name="result_area_mm2[]"]');
-                if (areaInput) areaInput.value = item.area_mm2 ?? '';
             }
 
             function addResultRow(item) {
@@ -619,6 +659,11 @@
                 typeSelect.value = item.type || 'text';
                 typeSelect.dispatchEvent(new Event('change'));
                 latestGroup.querySelector('.val-input').value = item.value ?? '';
+                const unitInput = latestGroup.querySelector('input[name="result_units[]"]');
+                if (unitInput) unitInput.value = item.unit || '';
+                const areaInput = latestGroup.querySelector('input[name="result_area_mm2[]"]');
+                if (areaInput) areaInput.value = item.area_mm2 ?? '';
+                applyResultDefaultsToRow(latestGroup, item.key || '');
             }
 
             loadPreviousBtn.addEventListener('click', function () {
