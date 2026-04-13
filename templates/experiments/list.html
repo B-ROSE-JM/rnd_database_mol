@@ -132,6 +132,7 @@
                             data-formulation-name="{% if exp.formulation %}{{ exp.formulation.name|escape }}{% else %}Unknown{% endif %}"
                             data-formulation-manufacture-date="{% if exp.formulation %}{{ exp.formulation.manufacture_date|default:''|escape }}{% endif %}"
                             data-formulation-description="{% if exp.formulation %}{{ exp.formulation.description|default:''|escape }}{% endif %}"
+                            data-formulation-ingredients="{% if exp.formulation %}{% for ingredient in exp.formulation.ingredients.all %}{{ ingredient.material.name|escape }} ({{ ingredient.ratio_or_amount }}{{ ingredient.unit|default:''|escape }}){% if not forloop.last %}\n{% endif %}{% endfor %}{% endif %}"
                             data-evaluation-date="{{ exp.evaluation_date|default:''|escape }}"
                             data-test-type="{{ exp.test_type|default:''|escape }}"
                             data-memo="{{ exp.memo|default:''|escape }}"
@@ -150,6 +151,7 @@
                             data-formulation-name="{% if exp.formulation %}{{ exp.formulation.name|escape }}{% else %}Unknown{% endif %}"
                             data-formulation-manufacture-date="{% if exp.formulation %}{{ exp.formulation.manufacture_date|default:''|escape }}{% endif %}"
                             data-formulation-description="{% if exp.formulation %}{{ exp.formulation.description|default:''|escape }}{% endif %}"
+                            data-formulation-ingredients="{% if exp.formulation %}{% for ingredient in exp.formulation.ingredients.all %}{{ ingredient.material.name|escape }} ({{ ingredient.ratio_or_amount }}{{ ingredient.unit|default:''|escape }}){% if not forloop.last %}\n{% endif %}{% endfor %}{% endif %}"
                             data-evaluation-date="{{ exp.evaluation_date|default:''|escape }}"
                             data-test-type="{{ exp.test_type|default:''|escape }}"
                             data-memo="{{ exp.memo|default:''|escape }}"
@@ -279,6 +281,7 @@
                 <div><strong>Formulation:</strong> <span id="ed-formulation-name">-</span></div>
                 <div><strong>Formulation Date:</strong> <span id="ed-formulation-manufacture-date">-</span></div>
                 <div><strong>Formulation Description:</strong><div id="ed-formulation-description" style="white-space:pre-wrap;margin-top:4px;color:var(--text-main);">-</div></div>
+                <div><strong>Formulation Ingredients:</strong><div id="ed-formulation-ingredients" style="white-space:pre-wrap;margin-top:4px;color:var(--text-main);">-</div></div>
                 <div><strong>Experiment Memo:</strong><div id="ed-memo" style="white-space:pre-wrap;margin-top:4px;color:var(--text-main);">-</div></div>
                 <div><strong>Conditions:</strong><div id="ed-conditions" style="white-space:pre-wrap;margin-top:4px;color:var(--text-main);">-</div></div>
                 <div><strong>Results:</strong><div id="ed-results" style="white-space:pre-wrap;margin-top:4px;color:var(--text-main);">-</div></div>
@@ -549,6 +552,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const edFormulationName = document.getElementById('ed-formulation-name');
     const edFormulationManufactureDate = document.getElementById('ed-formulation-manufacture-date');
     const edFormulationDescription = document.getElementById('ed-formulation-description');
+    const edFormulationIngredients = document.getElementById('ed-formulation-ingredients');
     const edMemo = document.getElementById('ed-memo');
     const edConditions = document.getElementById('ed-conditions');
     const edResults = document.getElementById('ed-results');
@@ -568,6 +572,7 @@ document.addEventListener('DOMContentLoaded', function () {
             setDetailField(edFormulationName, button.dataset.formulationName, '-');
             setDetailField(edFormulationManufactureDate, button.dataset.formulationManufactureDate, '-');
             setDetailField(edFormulationDescription, button.dataset.formulationDescription, '-');
+            setDetailField(edFormulationIngredients, button.dataset.formulationIngredients, 'No ingredients');
             if (scope === 'formulation') {
                 setDetailField(edMemo, '-', '-');
                 setDetailField(edConditions, '-', '-');

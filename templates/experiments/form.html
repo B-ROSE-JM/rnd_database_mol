@@ -112,8 +112,9 @@
             </div>
 
             <p style="margin: 0 0 12px; font-size: 0.8125rem; color: var(--text-muted);">
-                Repeat values are allowed (e.g. <code>102, 99, 105</code>). For stress/strength metrics with
-                <code>kgf</code> or <code>N</code>, enter <code>Area (mm²)</code> to auto-convert to MPa.
+                Repeat values are allowed (e.g. <code>102, 99, 105</code>). For force-to-stress conversion,
+                enable <code>kgf -&gt; MPa</code> and enter <code>Area (mm²)</code>
+                (e.g. <code>250</code> + checked + <code>10</code> = <code>245.2 MPa</code>).
             </p>
 
             <div id="results-container">
@@ -138,10 +139,12 @@
                             value="{{ field.val }}"
                             style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
                     </div>
-                    <div style="width: 120px;">
-                        <input type="text" name="result_units[]" placeholder="Unit"
-                            value="{{ field.unit|default:'' }}"
-                            style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
+                    <div style="width: 150px;">
+                        <label style="display:flex; align-items:center; gap:6px; font-size:0.8125rem; color:var(--text-main); cursor:pointer;">
+                            <input type="checkbox" class="result-convert-checkbox" {% if field.unit|lower == 'kgf' or field.unit|lower == 'n' %}checked{% endif %}>
+                            kgf -> MPa
+                        </label>
+                        <input type="hidden" name="result_units[]" value="{% if field.unit|lower == 'kgf' or field.unit|lower == 'n' %}kgf{% endif %}">
                     </div>
                     <div style="width: 120px;">
                         <input type="number" step="any" min="0" name="result_area_mm2[]" placeholder="Area (mm²)"
@@ -546,6 +549,20 @@
             return (value || '').trim().toLowerCase();
         }
 
+        function shouldUseForceConversion(rawUnit) {
+            const normalized = (rawUnit || '').toString().trim().toLowerCase();
+            return normalized === 'kgf' || normalized === 'n';
+        }
+
+        function findRowByKey(container, inputName, key) {
+            const normalizedTarget = normalizeMetricKey(key);
+            if (!normalizedTarget) return null;
+            return Array.from(container.querySelectorAll('.field-group')).find(function (group) {
+                const keyInput = group.querySelector(`input[name="${inputName}"]`);
+                return normalizeMetricKey(keyInput ? keyInput.value : '') === normalizedTarget;
+            }) || null;
+        }
+
         function getResultDefaults(metricKey) {
             const normalizedKey = normalizeMetricKey(metricKey);
             const perMetric = (resultDefaults && resultDefaults.per_metric) || {};
@@ -561,16 +578,21 @@
             if (!row) return;
             const modeSelect = row.querySelector('select[name="result_modes[]"], .result-mode-selector');
             const modeValue = modeSelect ? modeSelect.value : 'single_number';
+            const convertCheckbox = row.querySelector('.result-convert-checkbox');
             const unitInput = row.querySelector('input[name="result_units[]"]');
             const areaInput = row.querySelector('input[name="result_area_mm2[]"]');
-            if (!unitInput || !areaInput) return;
+            if (!convertCheckbox || !unitInput || !areaInput) return;
             const valueInput = row.querySelector('input[name="result_values[]"], .val-input');
 
             if (modeValue === 'text') {
+                convertCheckbox.checked = false;
+                convertCheckbox.disabled = true;
                 unitInput.value = '';
                 areaInput.value = '';
-                unitInput.readOnly = true;
+                areaInput.disabled = true;
                 areaInput.readOnly = true;
+                areaInput.style.backgroundColor = '#F3F4F6';
+                areaInput.style.color = '#9CA3AF';
                 if (valueInput) {
                     valueInput.placeholder = 'Text value';
                     valueInput.inputMode = 'text';
@@ -578,8 +600,11 @@
                 return;
             }
 
-            unitInput.readOnly = false;
+            convertCheckbox.disabled = false;
             areaInput.readOnly = false;
+            areaInput.disabled = false;
+            areaInput.style.backgroundColor = 'white';
+            areaInput.style.color = 'var(--text-main)';
             if (valueInput) {
                 valueInput.placeholder = modeValue === 'multiple_number'
                     ? 'e.g. 102, 99 105'
@@ -589,11 +614,25 @@
 
             const defaults = getResultDefaults(metricKey);
 
-            if (!unitInput.value.trim() && defaults.unit) {
-                unitInput.value = defaults.unit;
+            if (!row.dataset.convertInitialized) {
+                if (shouldUseForceConversion(defaults.unit)) {
+                    convertCheckbox.checked = true;
+                }
+                row.dataset.convertInitialized = '1';
             }
-            if (!areaInput.value.trim() && defaults.area_mm2) {
-                areaInput.value = defaults.area_mm2;
+
+            if (convertCheckbox.checked) {
+                unitInput.value = 'kgf';
+                if (!areaInput.value.trim() && defaults.area_mm2) {
+                    areaInput.value = defaults.area_mm2;
+                }
+            } else {
+                unitInput.value = '';
+                areaInput.value = '';
+                areaInput.disabled = true;
+                areaInput.readOnly = true;
+                areaInput.style.backgroundColor = '#F3F4F6';
+                areaInput.style.color = '#9CA3AF';
             }
         }
 
@@ -601,8 +640,15 @@
         resContainer.querySelectorAll('.field-group').forEach(group => {
             const metricInput = group.querySelector('input[name="result_keys[]"]');
             const modeSelect = group.querySelector('select[name="result_modes[]"], .result-mode-selector');
+            const convertCheckbox = group.querySelector('.result-convert-checkbox');
             if (modeSelect) {
                 modeSelect.addEventListener('change', function () {
+                    applyResultDefaultsToRow(group, metricInput ? metricInput.value : '');
+                });
+            }
+            if (convertCheckbox) {
+                convertCheckbox.addEventListener('change', function () {
+                    group.dataset.convertInitialized = '1';
                     applyResultDefaultsToRow(group, metricInput ? metricInput.value : '');
                 });
             }
@@ -639,8 +685,12 @@
                 <div style="flex: 1;">
                     <input type="text" class="val-input" name="result_values[]" placeholder="e.g. 45.2" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
                 </div>
-                <div style="width: 120px;">
-                    <input type="text" name="result_units[]" placeholder="Unit (e.g. kgf)" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
+                <div style="width: 150px;">
+                    <label style="display:flex; align-items:center; gap:6px; font-size:0.8125rem; color:var(--text-main); cursor:pointer;">
+                        <input type="checkbox" class="result-convert-checkbox">
+                        kgf -> MPa
+                    </label>
+                    <input type="hidden" name="result_units[]" value="">
                 </div>
                 <div style="width: 120px;">
                     <input type="number" step="any" min="0" name="result_area_mm2[]" placeholder="Area (mm²)" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
@@ -650,7 +700,12 @@
 
             const keyInput = fieldGroup.querySelector('input[name="result_keys[]"]');
             const modeSelect = fieldGroup.querySelector('.result-mode-selector');
+            const convertCheckbox = fieldGroup.querySelector('.result-convert-checkbox');
             modeSelect.addEventListener('change', function () {
+                applyResultDefaultsToRow(fieldGroup, keyInput.value);
+            });
+            convertCheckbox.addEventListener('change', function () {
+                fieldGroup.dataset.convertInitialized = '1';
                 applyResultDefaultsToRow(fieldGroup, keyInput.value);
             });
             keyInput.addEventListener('blur', function () {
@@ -672,6 +727,52 @@
         if (!previousExperiment || !loadPreviousBtn) {
             if (loadPreviousBtn) loadPreviousBtn.style.display = 'none';
         } else {
+            function upsertConditionRow(item) {
+                const existingGroup = findRowByKey(condContainer, 'condition_keys[]', item.key);
+                if (existingGroup) {
+                    const typeSelect = existingGroup.querySelector('.type-selector');
+                    const valueInput = existingGroup.querySelector('.val-input');
+                    if (typeSelect) {
+                        typeSelect.value = item.type || 'text';
+                        typeSelect.dispatchEvent(new Event('change'));
+                    }
+                    if (valueInput) valueInput.value = item.value ?? '';
+                    return;
+                }
+                addConditionRow(item);
+            }
+
+            function upsertResultRow(item) {
+                const existingGroup = findRowByKey(resContainer, 'result_keys[]', item.key);
+                if (existingGroup) {
+                    const modeSelect = existingGroup.querySelector('.result-mode-selector');
+                    const valueInput = existingGroup.querySelector('.val-input');
+                    const convertCheckbox = existingGroup.querySelector('.result-convert-checkbox');
+                    const unitInput = existingGroup.querySelector('input[name="result_units[]"]');
+                    const areaInput = existingGroup.querySelector('input[name="result_area_mm2[]"]');
+                    const shouldConvert = shouldUseForceConversion(item.unit);
+                    if (modeSelect) {
+                        const inferredMode = item.mode || (item.type === 'number' ? 'single_number' : 'text');
+                        modeSelect.value = inferredMode;
+                        modeSelect.dispatchEvent(new Event('change'));
+                    }
+                    if (valueInput) valueInput.value = item.value ?? '';
+                    if (convertCheckbox) {
+                        convertCheckbox.checked = shouldConvert;
+                    }
+                    if (unitInput) {
+                        unitInput.value = shouldConvert ? 'kgf' : '';
+                    }
+                    if (areaInput) {
+                        areaInput.value = shouldConvert ? (item.area_mm2 ?? '') : '';
+                    }
+                    existingGroup.dataset.convertInitialized = '1';
+                    applyResultDefaultsToRow(existingGroup, item.key || '');
+                    return;
+                }
+                addResultRow(item);
+            }
+
             function addConditionRow(item) {
                 addCondBtn.click();
                 const latestGroup = condContainer.lastElementChild;
@@ -693,10 +794,14 @@
                 modeSelect.value = inferredMode;
                 modeSelect.dispatchEvent(new Event('change'));
                 latestGroup.querySelector('.val-input').value = item.value ?? '';
+                const convertCheckbox = latestGroup.querySelector('.result-convert-checkbox');
                 const unitInput = latestGroup.querySelector('input[name="result_units[]"]');
-                if (unitInput) unitInput.value = item.unit || '';
+                const shouldConvert = shouldUseForceConversion(item.unit);
+                if (convertCheckbox) convertCheckbox.checked = shouldConvert;
+                if (unitInput) unitInput.value = shouldConvert ? 'kgf' : '';
                 const areaInput = latestGroup.querySelector('input[name="result_area_mm2[]"]');
-                if (areaInput) areaInput.value = item.area_mm2 ?? '';
+                if (areaInput) areaInput.value = shouldConvert ? (item.area_mm2 ?? '') : '';
+                latestGroup.dataset.convertInitialized = '1';
                 applyResultDefaultsToRow(latestGroup, item.key || '');
             }
 
@@ -706,16 +811,13 @@
                 }
                 document.querySelector('input[name="test_type"]').value = previousExperiment.test_type || '';
                 document.querySelector('textarea[name="memo"]').value = previousExperiment.memo || '';
+                (previousExperiment.conditions || []).forEach(upsertConditionRow);
+                (previousExperiment.results || []).forEach(upsertResultRow);
 
-                condContainer.innerHTML = '';
-                condCount = 0;
-                condEmptyState.style.display = 'block';
-                (previousExperiment.conditions || []).forEach(addConditionRow);
-
-                resContainer.innerHTML = '';
-                resCount = 0;
-                resEmptyState.style.display = 'block';
-                (previousExperiment.results || []).forEach(addResultRow);
+                condCount = condContainer.querySelectorAll('.field-group').length;
+                resCount = resContainer.querySelectorAll('.field-group').length;
+                if (condCount > 0) condEmptyState.style.display = 'none';
+                if (resCount > 0) resEmptyState.style.display = 'none';
             });
         }
 

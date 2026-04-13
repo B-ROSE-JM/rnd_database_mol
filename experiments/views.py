@@ -174,13 +174,14 @@ def _convert_numeric_metric_value(metric_key, raw_value, raw_unit, area_mm2):
     if unit == 'kpa':
         return raw_value / 1000.0, 'mpa', True
 
-    if unit in ('kgf', 'n') and _is_stress_metric(metric_key):
-        if area_mm2 is None:
+    if unit in ('kgf', 'n'):
+        if area_mm2 is not None:
+            force_n = raw_value * 9.80665 if unit == 'kgf' else raw_value
+            return force_n / area_mm2, 'mpa', True
+        if _is_stress_metric(metric_key):
             raise ValueError(
                 "Metric '{}' requires area(mm²) when unit is '{}' for MPa conversion.".format(metric_key, unit)
             )
-        force_n = raw_value * 9.80665 if unit == 'kgf' else raw_value
-        return force_n / area_mm2, 'mpa', True
 
     return raw_value, unit, False
 

@@ -404,6 +404,32 @@ document.addEventListener('DOMContentLoaded', function () {
         condCount++;
     }
 
+    function normalizeConditionKey(value) {
+        return (value || '').trim().toLowerCase();
+    }
+
+    function findConditionRowByKey(key) {
+        const normalizedTarget = normalizeConditionKey(key);
+        if (!normalizedTarget) return null;
+        return Array.from(condContainer.querySelectorAll('.field-group')).find(function (group) {
+            const keyInput = group.querySelector('input[name="condition_keys[]"]');
+            return normalizeConditionKey(keyInput ? keyInput.value : '') === normalizedTarget;
+        }) || null;
+    }
+
+    function applyConditionToRow(fieldGroup, item) {
+        if (!fieldGroup) return;
+        const keyInput = fieldGroup.querySelector('input[name="condition_keys[]"]');
+        const typeSelect = fieldGroup.querySelector('.type-selector');
+        const valueInput = fieldGroup.querySelector('.val-input');
+        if (keyInput) keyInput.value = item.key || '';
+        if (typeSelect) {
+            typeSelect.value = item.type || 'text';
+            typeSelect.dispatchEvent(new Event('change'));
+        }
+        if (valueInput) valueInput.value = item.value ?? '';
+    }
+
     addMatBtn.addEventListener('click', function () { appendMaterialRow(); });
     addCondBtn.addEventListener('click', function () { appendConditionRow(); });
 
@@ -452,10 +478,16 @@ document.addEventListener('DOMContentLoaded', function () {
             (previousFormulation.ingredients || []).forEach(function (item) { appendMaterialRow(item); });
             updateMmRatioSummary();
 
-            condContainer.innerHTML = '';
-            condCount = 0;
-            condEmptyState.style.display = 'block';
-            (previousFormulation.conditions || []).forEach(function (item) { appendConditionRow(item); });
+            (previousFormulation.conditions || []).forEach(function (item) {
+                const existingGroup = findConditionRowByKey(item.key);
+                if (existingGroup) {
+                    applyConditionToRow(existingGroup, item);
+                    return;
+                }
+                appendConditionRow(item);
+            });
+            condCount = condContainer.querySelectorAll('.field-group').length;
+            if (condCount > 0) condEmptyState.style.display = 'none';
         });
     }
 
