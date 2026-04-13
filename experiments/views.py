@@ -45,6 +45,29 @@ def _normalize_metric_key(value):
     return (value or '').strip().lower()
 
 
+RESULT_MODE_SINGLE = 'single_number'
+RESULT_MODE_MULTIPLE = 'multiple_number'
+RESULT_MODE_TEXT = 'text'
+
+
+def _normalize_result_mode(value):
+    normalized = str(value or '').strip().lower()
+    aliases = {
+        'single': RESULT_MODE_SINGLE,
+        'number': RESULT_MODE_SINGLE,
+        'single_number': RESULT_MODE_SINGLE,
+        'multiple': RESULT_MODE_MULTIPLE,
+        'multi': RESULT_MODE_MULTIPLE,
+        'multiple_number': RESULT_MODE_MULTIPLE,
+        'text': RESULT_MODE_TEXT,
+    }
+    return aliases.get(normalized, '')
+
+
+def _is_std_derived_metric_key(metric_key):
+    return _normalize_metric_key(metric_key).endswith('_std')
+
+
 def _parse_scalar_metric_value(raw_value):
     value = str(raw_value).strip()
     if not value:
@@ -162,12 +185,13 @@ def _convert_numeric_metric_value(metric_key, raw_value, raw_unit, area_mm2):
     return raw_value, unit, False
 
 
-def _build_result_rows(keys, values, units=None, area_values=None):
+def _build_result_rows(keys, values, units=None, area_values=None, modes=None):
     keys = list(keys or [])
     values = list(values or [])
     units = list(units or [])
     area_values = list(area_values or [])
-    row_count = max(len(keys), len(values), len(units), len(area_values))
+    modes = list(modes or [])
+    row_count = max(len(keys), len(values), len(units), len(area_values), len(modes))
     rows = []
     for index in range(row_count):
         rows.append({
@@ -175,6 +199,7 @@ def _build_result_rows(keys, values, units=None, area_values=None):
             'value': values[index] if index < len(values) else '',
             'unit': units[index] if index < len(units) else '',
             'area_mm2': area_values[index] if index < len(area_values) else '',
+            'mode': modes[index] if index < len(modes) else '',
         })
     return rows
 
@@ -193,19 +218,34 @@ def _build_results_payload(result_rows, base_memo):
         if not key or not raw_text:
             continue
 
-        area_mm2 = _parse_area_mm2(row.get('area_mm2', ''), key)
+        input_mode = _normalize_result_mode(row.get('mode', ''))
+        if not input_mode:
+            inferred_repeat_values, _ = _parse_repeat_numeric_values(raw_text)
+            scalar_candidate = _parse_scalar_metric_value(raw_text)
+            if inferred_repeat_values and len(inferred_repeat_values) >= 2:
+                input_mode = RESULT_MODE_MULTIPLE
+            elif isinstance(scalar_candidate, (int, float)):
+                input_mode = RESULT_MODE_SINGLE
+            else:
+                input_mode = RESULT_MODE_TEXT
+
         processed_result_keys.add(key)
-        repeat_values, invalid_tokens = _parse_repeat_numeric_values(raw_text)
+        if input_mode == RESULT_MODE_MULTIPLE:
+            repeat_values, invalid_tokens = _parse_repeat_numeric_values(raw_text)
+            if not repeat_values or len(repeat_values) < 2:
+                raise ValueError(
+                    "Metric '{}' in multiple number mode requires at least two numeric values.".format(key)
+                )
 
-        if invalid_tokens:
-            token_preview = ', '.join(invalid_tokens[:5])
-            if len(invalid_tokens) > 5:
-                token_preview = '{} ...'.format(token_preview)
-            parse_warnings.append(
-                "Metric '{}' ignored non-numeric token(s): {}.".format(key, token_preview)
-            )
+            if invalid_tokens:
+                token_preview = ', '.join(invalid_tokens[:5])
+                if len(invalid_tokens) > 5:
+                    token_preview = '{} ...'.format(token_preview)
+                parse_warnings.append(
+                    "Metric '{}' ignored non-numeric token(s): {}.".format(key, token_preview)
+                )
 
-        if repeat_values and len(repeat_values) >= 2:
+            area_mm2 = _parse_area_mm2(row.get('area_mm2', ''), key)
             converted_values = []
             std_unit = ''
             converted = False
@@ -237,6 +277,7 @@ def _build_results_payload(result_rows, base_memo):
                 'repeat_count': len(repeat_values),
                 'area_mm2': area_mm2,
                 'converted': converted,
+                'input_mode': RESULT_MODE_MULTIPLE,
             }
 
             raw_value_text = ','.join(_format_metric_number(value) for value in repeat_values)
@@ -244,9 +285,15 @@ def _build_results_payload(result_rows, base_memo):
             result_memo_lines.append('{}_n={}'.format(key, len(repeat_values)))
             continue
 
-        scalar_seed = repeat_values[0] if repeat_values and len(repeat_values) == 1 else raw_text
-        scalar_value = scalar_seed if isinstance(scalar_seed, (int, float)) else _parse_scalar_metric_value(scalar_seed)
-        if isinstance(scalar_value, (int, float)):
+        if input_mode == RESULT_MODE_SINGLE:
+            try:
+                scalar_value = float(raw_text)
+            except ValueError:
+                raise ValueError(
+                    "Metric '{}' in single number mode requires a numeric value.".format(key)
+                )
+
+            area_mm2 = _parse_area_mm2(row.get('area_mm2', ''), key)
             std_value, std_unit, converted = _convert_numeric_metric_value(
                 key,
                 scalar_value,
@@ -263,17 +310,20 @@ def _build_results_payload(result_rows, base_memo):
                 'std_unit': std_unit or raw_unit,
                 'area_mm2': area_mm2,
                 'converted': converted,
+                'input_mode': RESULT_MODE_SINGLE,
             }
-        else:
-            results_dict[key] = scalar_value
-            result_measurements[key] = {
-                'raw_text': raw_text,
-                'raw_unit': raw_unit,
-                'std_value': scalar_value,
-                'std_unit': raw_unit,
-                'area_mm2': area_mm2,
-                'converted': False,
-            }
+            continue
+
+        results_dict[key] = raw_text
+        result_measurements[key] = {
+            'raw_text': raw_text,
+            'raw_unit': raw_unit,
+            'std_value': raw_text,
+            'std_unit': raw_unit,
+            'area_mm2': None,
+            'converted': False,
+            'input_mode': RESULT_MODE_TEXT,
+        }
 
     memo = _append_memo_lines(
         _strip_repeat_memo_lines(base_memo, processed_result_keys),
@@ -378,12 +428,18 @@ def _collect_experiment_fields(result_defaults=None):
         if isinstance(exp.conditions, dict):
             all_cond_keys.update(exp.conditions.keys())
         if isinstance(exp.results, dict):
-            all_res_keys.update(exp.results.keys())
+            all_res_keys.update(
+                key for key in exp.results.keys()
+                if not _is_std_derived_metric_key(key)
+            )
 
     cond_fields = [{'key': key, 'val': '', 'type': 'text'} for key in sorted(list(all_cond_keys))]
     per_metric_defaults = (result_defaults or {}).get('per_metric', {})
     global_defaults = (result_defaults or {}).get('global', {})
-    res_fields = [{'key': key, 'val': '', 'type': 'text', 'unit': '', 'area_mm2': ''} for key in sorted(list(all_res_keys))]
+    res_fields = [
+        {'key': key, 'val': '', 'type': 'text', 'mode': RESULT_MODE_SINGLE, 'unit': '', 'area_mm2': ''}
+        for key in sorted(list(all_res_keys))
+    ]
     for field in res_fields:
         metric_defaults = per_metric_defaults.get(_normalize_metric_key(field.get('key')), {})
         default_unit = metric_defaults.get('unit') or global_defaults.get('unit', '')
@@ -402,7 +458,10 @@ def _collect_edit_experiment_fields(experiment, result_defaults=None):
         if isinstance(exp.conditions, dict):
             all_cond_keys.update(exp.conditions.keys())
         if isinstance(exp.results, dict):
-            all_res_keys.update(exp.results.keys())
+            all_res_keys.update(
+                key for key in exp.results.keys()
+                if not _is_std_derived_metric_key(key)
+            )
 
     cond_fields = []
     for key in sorted(list(all_cond_keys)):
@@ -433,10 +492,19 @@ def _collect_edit_experiment_fields(experiment, result_defaults=None):
         else:
             value = experiment.results.get(key, '') if isinstance(experiment.results, dict) else ''
             input_type = 'number' if isinstance(value, (int, float)) and value != '' else 'text'
+        input_mode = _normalize_result_mode(measurement.get('input_mode', ''))
+        if not input_mode:
+            if isinstance(measurement.get('raw_values'), list) and measurement.get('raw_values'):
+                input_mode = RESULT_MODE_MULTIPLE
+            elif measurement.get('raw_value') is not None or isinstance(value, (int, float)):
+                input_mode = RESULT_MODE_SINGLE
+            else:
+                input_mode = RESULT_MODE_TEXT
         res_fields.append({
             'key': key,
             'val': value,
             'type': input_type,
+            'mode': input_mode,
             'unit': measurement.get('raw_unit', '') or default_unit,
             'area_mm2': _format_area_mm2_value(measurement.get('area_mm2'))
             if measurement.get('area_mm2') not in (None, '')
@@ -604,10 +672,25 @@ def _serialize_experiment_payload(experiment):
                     )
                     else 'text'
                 ),
+                'mode': (
+                    _normalize_result_mode(measurement_map.get(key, {}).get('input_mode'))
+                    or (
+                        RESULT_MODE_MULTIPLE
+                        if isinstance(measurement_map.get(key, {}).get('raw_values'), list)
+                        and measurement_map.get(key, {}).get('raw_values')
+                        else (
+                            RESULT_MODE_SINGLE
+                            if isinstance(measurement_map.get(key, {}).get('raw_value'), (int, float))
+                            or isinstance(value, (int, float))
+                            else RESULT_MODE_TEXT
+                        )
+                    )
+                ),
                 'unit': measurement_map.get(key, {}).get('raw_unit', ''),
                 'area_mm2': measurement_map.get(key, {}).get('area_mm2', ''),
             }
             for key, value in (experiment.results.items() if isinstance(experiment.results, dict) else [])
+            if not _is_std_derived_metric_key(key)
         ],
     }
     return json.dumps(payload)
@@ -1149,6 +1232,7 @@ def experiment_add(request):
             request.POST.getlist('result_values[]'),
             request.POST.getlist('result_units[]'),
             request.POST.getlist('result_area_mm2[]'),
+            request.POST.getlist('result_modes[]'),
         )
         try:
             results_dict, result_measurements, memo, parse_warnings = _build_results_payload(
@@ -1272,6 +1356,7 @@ def experiment_batch_add(request):
                 [result.get('value', '') for result in item.get('results', [])],
                 [result.get('unit', '') for result in item.get('results', [])],
                 [result.get('area_mm2', '') for result in item.get('results', [])],
+                [result.get('mode', '') for result in item.get('results', [])],
             )
             try:
                 results, result_measurements, memo, item_warnings = _build_results_payload(
@@ -1556,6 +1641,7 @@ def experiment_edit(request, pk):
             request.POST.getlist('result_values[]'),
             request.POST.getlist('result_units[]'),
             request.POST.getlist('result_area_mm2[]'),
+            request.POST.getlist('result_modes[]'),
         )
         try:
             results_dict, result_measurements, memo, parse_warnings = _build_results_payload(

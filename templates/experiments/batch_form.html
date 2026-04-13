@@ -102,6 +102,7 @@ document.addEventListener('DOMContentLoaded', function () {
         row.className = `${kind}-row`;
         row.style.cssText = 'display:flex; gap:8px; margin-bottom:8px;';
         const metricDefaults = kind === 'result' ? getResultDefaults(item && item.key) : null;
+        const resultMode = (item && item.mode) || ((item && item.type) === 'number' ? 'single_number' : 'text');
         const extraInputs = kind === 'result'
             ? `
                 <input type="text" class="${kind}-unit" placeholder="Unit (e.g. kgf)" value="${(item && item.unit) || (metricDefaults ? metricDefaults.unit : '')}" style="width:130px; padding:8px; border:1px solid var(--border-color); border-radius:4px;">
@@ -119,13 +120,41 @@ document.addEventListener('DOMContentLoaded', function () {
             <button type="button" class="remove-row-btn" style="background:none; border:none; color:#EF4444; font-size:1.2rem; cursor:pointer;">&times;</button>
         `;
         const typeSelect = row.querySelector(`.${kind}-type`);
-        typeSelect.value = (item && item.type) || 'text';
-        if (kind === 'result') {
+        if (kind === 'condition') {
+            typeSelect.value = (item && item.type) || 'text';
+        } else {
+            typeSelect.innerHTML = `
+                <option value="single_number">Single Number</option>
+                <option value="multiple_number">Multiple Number</option>
+                <option value="text">Text</option>
+            `;
+            typeSelect.value = resultMode;
             const keyInput = row.querySelector('.result-key');
+            const valueInput = row.querySelector('.result-value');
+            const unitInput = row.querySelector('.result-unit');
+            const areaInput = row.querySelector('.result-area');
+
+            function syncResultMode() {
+                const mode = typeSelect.value;
+                if (mode === 'text') {
+                    unitInput.value = '';
+                    areaInput.value = '';
+                    unitInput.readOnly = true;
+                    areaInput.readOnly = true;
+                    valueInput.placeholder = 'Text value';
+                    valueInput.inputMode = 'text';
+                    return;
+                }
+                unitInput.readOnly = false;
+                areaInput.readOnly = false;
+                valueInput.placeholder = mode === 'multiple_number' ? 'e.g. 102, 99 105' : 'e.g. 45.2';
+                valueInput.inputMode = 'decimal';
+            }
+
+            typeSelect.addEventListener('change', syncResultMode);
             keyInput.addEventListener('blur', function () {
+                if (typeSelect.value === 'text') return;
                 const defaults = getResultDefaults(keyInput.value);
-                const unitInput = row.querySelector('.result-unit');
-                const areaInput = row.querySelector('.result-area');
                 if (unitInput && !unitInput.value.trim() && defaults.unit) {
                     unitInput.value = defaults.unit;
                 }
@@ -133,6 +162,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     areaInput.value = defaults.area_mm2;
                 }
             });
+            syncResultMode();
         }
         row.querySelector('.remove-row-btn').addEventListener('click', function () { row.remove(); });
         return row;
@@ -184,7 +214,7 @@ document.addEventListener('DOMContentLoaded', function () {
         (item && item.conditions && item.conditions.length ? item.conditions : [{key:'', value:'', type:'text'}]).forEach(function (condition) {
             conditionsWrap.appendChild(createDynamicRow('condition', condition));
         });
-        (item && item.results && item.results.length ? item.results : [{key:'', value:'', type:'text'}]).forEach(function (result) {
+        (item && item.results && item.results.length ? item.results : [{key:'', value:'', mode:'single_number'}]).forEach(function (result) {
             resultsWrap.appendChild(createDynamicRow('result', result));
         });
 
@@ -228,7 +258,7 @@ document.addEventListener('DOMContentLoaded', function () {
             results: Array.from(block.querySelectorAll('.result-row')).map(function (row) {
                 return {
                     key: row.querySelector('.result-key').value.trim(),
-                    type: row.querySelector('.result-type').value,
+                    mode: row.querySelector('.result-type').value,
                     value: row.querySelector('.result-value').value.trim(),
                     unit: (row.querySelector('.result-unit') ? row.querySelector('.result-unit').value : '').trim(),
                     area_mm2: (row.querySelector('.result-area') ? row.querySelector('.result-area').value : '').trim(),

@@ -127,6 +127,7 @@
                     <td style="padding: 14px 16px;">
                         <button type="button"
                             class="experiment-detail-trigger detail-link-btn"
+                            data-detail-scope="formulation"
                             data-experiment-id="{{ exp.id }}"
                             data-formulation-name="{% if exp.formulation %}{{ exp.formulation.name|escape }}{% else %}Unknown{% endif %}"
                             data-formulation-manufacture-date="{% if exp.formulation %}{{ exp.formulation.manufacture_date|default:''|escape }}{% endif %}"
@@ -144,6 +145,7 @@
                     <td style="padding: 14px 16px; font-weight: 600; color: var(--text-main);">
                         <button type="button"
                             class="experiment-detail-trigger detail-link-btn"
+                            data-detail-scope="experiment"
                             data-experiment-id="{{ exp.id }}"
                             data-formulation-name="{% if exp.formulation %}{{ exp.formulation.name|escape }}{% else %}Unknown{% endif %}"
                             data-formulation-manufacture-date="{% if exp.formulation %}{{ exp.formulation.manufacture_date|default:''|escape }}{% endif %}"
@@ -559,16 +561,24 @@ document.addEventListener('DOMContentLoaded', function () {
 
     document.querySelectorAll('.experiment-detail-trigger').forEach(function (button) {
         button.addEventListener('click', function () {
+            const scope = button.dataset.detailScope || 'experiment';
             setDetailField(edExperimentId, button.dataset.experimentId, '-');
             setDetailField(edEvaluationDate, button.dataset.evaluationDate, '-');
             setDetailField(edTestType, button.dataset.testType, '-');
             setDetailField(edFormulationName, button.dataset.formulationName, '-');
             setDetailField(edFormulationManufactureDate, button.dataset.formulationManufactureDate, '-');
             setDetailField(edFormulationDescription, button.dataset.formulationDescription, '-');
-            setDetailField(edMemo, button.dataset.memo, '-');
-            setDetailField(edConditions, button.dataset.conditions, 'No conditions');
-            setDetailField(edResults, button.dataset.results, 'No results');
-            setDetailField(edPorosity, button.dataset.porosity, '-');
+            if (scope === 'formulation') {
+                setDetailField(edMemo, '-', '-');
+                setDetailField(edConditions, '-', '-');
+                setDetailField(edResults, '-', '-');
+                setDetailField(edPorosity, '-', '-');
+            } else {
+                setDetailField(edMemo, button.dataset.memo, '-');
+                setDetailField(edConditions, button.dataset.conditions, 'No conditions');
+                setDetailField(edResults, button.dataset.results, 'No results');
+                setDetailField(edPorosity, button.dataset.porosity, '-');
+            }
             experimentDetailModal.style.display = 'flex';
         });
     });

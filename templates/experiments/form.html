@@ -125,13 +125,17 @@
                         <input type="text" name="result_keys[]" value="{{ field.key }}" readonly
                             style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: #E5E7EB; color: #6B7280; cursor: not-allowed;">
                     </div>
-                    <div style="width: 100px;">
-                        <input type="text" value="{{ field.type|title }}" readonly
-                            style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: #E5E7EB; color: #6B7280; cursor: not-allowed; text-align: center;">
+                    <div style="width: 150px;">
+                        <select name="result_modes[]" class="result-mode-selector"
+                            style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: white;">
+                            <option value="single_number" {% if field.mode == 'single_number' %}selected{% endif %}>Single Number</option>
+                            <option value="multiple_number" {% if field.mode == 'multiple_number' %}selected{% endif %}>Multiple Number</option>
+                            <option value="text" {% if field.mode == 'text' %}selected{% endif %}>Text</option>
+                        </select>
                     </div>
                     <div style="flex: 1;">
-                        <input type="{{ field.type }}" name="result_values[]" placeholder="Value (Leave empty to skip)"
-                            value="{{ field.val }}" {% if field.type == 'number' %}step="any"{% endif %}
+                        <input type="text" name="result_values[]" placeholder="Value (Leave empty to skip)"
+                            value="{{ field.val }}"
                             style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
                     </div>
                     <div style="width: 120px;">
@@ -555,9 +559,34 @@
 
         function applyResultDefaultsToRow(row, metricKey) {
             if (!row) return;
+            const modeSelect = row.querySelector('select[name="result_modes[]"], .result-mode-selector');
+            const modeValue = modeSelect ? modeSelect.value : 'single_number';
             const unitInput = row.querySelector('input[name="result_units[]"]');
             const areaInput = row.querySelector('input[name="result_area_mm2[]"]');
             if (!unitInput || !areaInput) return;
+            const valueInput = row.querySelector('input[name="result_values[]"], .val-input');
+
+            if (modeValue === 'text') {
+                unitInput.value = '';
+                areaInput.value = '';
+                unitInput.readOnly = true;
+                areaInput.readOnly = true;
+                if (valueInput) {
+                    valueInput.placeholder = 'Text value';
+                    valueInput.inputMode = 'text';
+                }
+                return;
+            }
+
+            unitInput.readOnly = false;
+            areaInput.readOnly = false;
+            if (valueInput) {
+                valueInput.placeholder = modeValue === 'multiple_number'
+                    ? 'e.g. 102, 99 105'
+                    : 'e.g. 45.2';
+                valueInput.inputMode = 'decimal';
+            }
+
             const defaults = getResultDefaults(metricKey);
 
             if (!unitInput.value.trim() && defaults.unit) {
@@ -571,6 +600,12 @@
         // Attach listeners to pre-populated rows
         resContainer.querySelectorAll('.field-group').forEach(group => {
             const metricInput = group.querySelector('input[name="result_keys[]"]');
+            const modeSelect = group.querySelector('select[name="result_modes[]"], .result-mode-selector');
+            if (modeSelect) {
+                modeSelect.addEventListener('change', function () {
+                    applyResultDefaultsToRow(group, metricInput ? metricInput.value : '');
+                });
+            }
             if (metricInput) {
                 applyResultDefaultsToRow(group, metricInput.value);
                 metricInput.addEventListener('blur', function () {
@@ -594,14 +629,15 @@
                 <div style="flex: 1;">
                     <input type="text" name="result_keys[]" placeholder="Metric Name (e.g. Yield)" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
                 </div>
-                <div style="width: 100px;">
-                    <select class="type-selector" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: white;">
-                        <option value="number" selected>Number</option>
+                <div style="width: 150px;">
+                    <select name="result_modes[]" class="result-mode-selector" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px; background-color: white;">
+                        <option value="single_number" selected>Single Number</option>
+                        <option value="multiple_number">Multiple Number</option>
                         <option value="text">Text</option>
                     </select>
                 </div>
                 <div style="flex: 1;">
-                    <input type="number" step="any" class="val-input" name="result_values[]" placeholder="Value (e.g. 45.2)" required style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
+                    <input type="text" class="val-input" name="result_values[]" placeholder="e.g. 45.2" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
                 </div>
                 <div style="width: 120px;">
                     <input type="text" name="result_units[]" placeholder="Unit (e.g. kgf)" style="width: 100%; padding: 8px; border: 1px solid var(--border-color); border-radius: 4px;">
@@ -612,14 +648,11 @@
                 <button type="button" class="remove-btn" style="background: none; border: none; color: #EF4444; cursor: pointer; padding: 4px 8px; font-weight: bold; font-size: 1.2rem;">&times;</button>
             `;
 
-            fieldGroup.querySelector('.type-selector').addEventListener('change', function () {
-                const valInput = fieldGroup.querySelector('.val-input');
-                valInput.type = this.value;
-                if(this.value === 'number') valInput.step = 'any';
-                else valInput.removeAttribute('step');
-            });
-
             const keyInput = fieldGroup.querySelector('input[name="result_keys[]"]');
+            const modeSelect = fieldGroup.querySelector('.result-mode-selector');
+            modeSelect.addEventListener('change', function () {
+                applyResultDefaultsToRow(fieldGroup, keyInput.value);
+            });
             keyInput.addEventListener('blur', function () {
                 applyResultDefaultsToRow(fieldGroup, keyInput.value);
             });
@@ -655,9 +688,10 @@
                 const latestGroup = resContainer.lastElementChild;
                 if (!latestGroup) return;
                 latestGroup.querySelector('input[name="result_keys[]"]').value = item.key || '';
-                const typeSelect = latestGroup.querySelector('.type-selector');
-                typeSelect.value = item.type || 'text';
-                typeSelect.dispatchEvent(new Event('change'));
+                const modeSelect = latestGroup.querySelector('.result-mode-selector');
+                const inferredMode = item.mode || (item.type === 'number' ? 'single_number' : 'text');
+                modeSelect.value = inferredMode;
+                modeSelect.dispatchEvent(new Event('change'));
                 latestGroup.querySelector('.val-input').value = item.value ?? '';
                 const unitInput = latestGroup.querySelector('input[name="result_units[]"]');
                 if (unitInput) unitInput.value = item.unit || '';
