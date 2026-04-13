@@ -121,6 +121,8 @@
                 <!-- Pre-populated existing result keys & values -->
                 {% for field in res_fields %}
                 <div class="field-group"
+                    data-strict-stored-convert="{% if experiment %}1{% else %}0{% endif %}"
+                    data-force-unit="{{ field.force_unit|default:'kgf' }}"
                     style="display: flex; gap: 12px; margin-bottom: 12px; align-items: center; padding: 12px; background-color: #F5F3FF; border: 1px solid #EDE9FE; border-radius: 6px;">
                     <div style="flex: 1;">
                         <input type="text" name="result_keys[]" value="{{ field.key }}" readonly
@@ -141,10 +143,10 @@
                     </div>
                     <div style="width: 150px;">
                         <label style="display:flex; align-items:center; gap:6px; font-size:0.8125rem; color:var(--text-main); cursor:pointer;">
-                            <input type="checkbox" class="result-convert-checkbox" {% if field.unit|lower == 'kgf' or field.unit|lower == 'n' %}checked{% endif %}>
+                            <input type="checkbox" class="result-convert-checkbox" {% if field.force_convert %}checked{% endif %}>
                             kgf -> MPa
                         </label>
-                        <input type="hidden" name="result_units[]" value="{% if field.unit|lower == 'kgf' or field.unit|lower == 'n' %}kgf{% endif %}">
+                        <input type="hidden" name="result_units[]" value="{% if field.force_convert %}{{ field.force_unit|default:'kgf' }}{% endif %}">
                     </div>
                     <div style="width: 120px;">
                         <input type="number" step="any" min="0" name="result_area_mm2[]" placeholder="Area (mm²)"
@@ -554,6 +556,16 @@
             return normalized === 'kgf' || normalized === 'n';
         }
 
+        function normalizeForceUnit(rawUnit) {
+            const normalized = (rawUnit || '').toString().trim().toLowerCase();
+            if (normalized === 'n') return 'n';
+            return 'kgf';
+        }
+
+        function resolveForceUnit(row) {
+            return normalizeForceUnit(row && row.dataset ? row.dataset.forceUnit : '');
+        }
+
         function findRowByKey(container, inputName, key) {
             const normalizedTarget = normalizeMetricKey(key);
             if (!normalizedTarget) return null;
@@ -615,14 +627,16 @@
             const defaults = getResultDefaults(metricKey);
 
             if (!row.dataset.convertInitialized) {
-                if (shouldUseForceConversion(defaults.unit)) {
+                const strictStoredConvert = row.dataset.strictStoredConvert === '1';
+                if (!strictStoredConvert && shouldUseForceConversion(defaults.unit)) {
                     convertCheckbox.checked = true;
+                    row.dataset.forceUnit = normalizeForceUnit(defaults.unit);
                 }
                 row.dataset.convertInitialized = '1';
             }
 
             if (convertCheckbox.checked) {
-                unitInput.value = 'kgf';
+                unitInput.value = resolveForceUnit(row);
                 if (!areaInput.value.trim() && defaults.area_mm2) {
                     areaInput.value = defaults.area_mm2;
                 }
@@ -649,6 +663,9 @@
             if (convertCheckbox) {
                 convertCheckbox.addEventListener('change', function () {
                     group.dataset.convertInitialized = '1';
+                    if (convertCheckbox.checked) {
+                        group.dataset.forceUnit = resolveForceUnit(group);
+                    }
                     applyResultDefaultsToRow(group, metricInput ? metricInput.value : '');
                 });
             }
@@ -669,6 +686,8 @@
             resEmptyState.style.display = 'none';
 
             const fieldGroup = document.createElement('div');
+            fieldGroup.dataset.forceUnit = 'kgf';
+            fieldGroup.dataset.strictStoredConvert = '0';
             fieldGroup.style.cssText = 'display: flex; gap: 12px; margin-bottom: 12px; align-items: center; padding: 12px; background-color: #F5F3FF; border: 1px solid #EDE9FE; border-radius: 6px;';
 
             fieldGroup.innerHTML = `
@@ -706,6 +725,9 @@
             });
             convertCheckbox.addEventListener('change', function () {
                 fieldGroup.dataset.convertInitialized = '1';
+                if (convertCheckbox.checked) {
+                    fieldGroup.dataset.forceUnit = resolveForceUnit(fieldGroup);
+                }
                 applyResultDefaultsToRow(fieldGroup, keyInput.value);
             });
             keyInput.addEventListener('blur', function () {
@@ -760,8 +782,11 @@
                     if (convertCheckbox) {
                         convertCheckbox.checked = shouldConvert;
                     }
+                    if (shouldConvert) {
+                        existingGroup.dataset.forceUnit = normalizeForceUnit(item.unit);
+                    }
                     if (unitInput) {
-                        unitInput.value = shouldConvert ? 'kgf' : '';
+                        unitInput.value = shouldConvert ? resolveForceUnit(existingGroup) : '';
                     }
                     if (areaInput) {
                         areaInput.value = shouldConvert ? (item.area_mm2 ?? '') : '';
@@ -798,7 +823,10 @@
                 const unitInput = latestGroup.querySelector('input[name="result_units[]"]');
                 const shouldConvert = shouldUseForceConversion(item.unit);
                 if (convertCheckbox) convertCheckbox.checked = shouldConvert;
-                if (unitInput) unitInput.value = shouldConvert ? 'kgf' : '';
+                if (shouldConvert) {
+                    latestGroup.dataset.forceUnit = normalizeForceUnit(item.unit);
+                }
+                if (unitInput) unitInput.value = shouldConvert ? resolveForceUnit(latestGroup) : '';
                 const areaInput = latestGroup.querySelector('input[name="result_area_mm2[]"]');
                 if (areaInput) areaInput.value = shouldConvert ? (item.area_mm2 ?? '') : '';
                 latestGroup.dataset.convertInitialized = '1';

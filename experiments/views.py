@@ -438,7 +438,16 @@ def _collect_experiment_fields(result_defaults=None):
     per_metric_defaults = (result_defaults or {}).get('per_metric', {})
     global_defaults = (result_defaults or {}).get('global', {})
     res_fields = [
-        {'key': key, 'val': '', 'type': 'text', 'mode': RESULT_MODE_SINGLE, 'unit': '', 'area_mm2': ''}
+        {
+            'key': key,
+            'val': '',
+            'type': 'text',
+            'mode': RESULT_MODE_SINGLE,
+            'unit': '',
+            'area_mm2': '',
+            'force_convert': False,
+            'force_unit': 'kgf',
+        }
         for key in sorted(list(all_res_keys))
     ]
     for field in res_fields:
@@ -449,6 +458,9 @@ def _collect_experiment_fields(result_defaults=None):
             default_area = global_defaults.get('area_mm2', '')
         field['unit'] = default_unit
         field['area_mm2'] = default_area
+        normalized_unit = _normalize_metric_unit(default_unit)
+        field['force_convert'] = normalized_unit in ('kgf', 'n')
+        field['force_unit'] = normalized_unit if normalized_unit in ('kgf', 'n') else 'kgf'
     return cond_fields, res_fields
 
 
@@ -477,10 +489,10 @@ def _collect_edit_experiment_fields(experiment, result_defaults=None):
     for key in sorted(list(all_res_keys)):
         measurement = measurement_map.get(key, {}) if isinstance(measurement_map, dict) else {}
         metric_defaults = per_metric_defaults.get(_normalize_metric_key(key), {})
-        default_unit = metric_defaults.get('unit') or global_defaults.get('unit', '')
         default_area = metric_defaults.get('area_mm2')
         if default_area in (None, ''):
             default_area = global_defaults.get('area_mm2', '')
+        raw_unit = _normalize_metric_unit(measurement.get('raw_unit', ''))
         if isinstance(measurement.get('raw_values'), list) and measurement.get('raw_values'):
             value = ','.join(_format_metric_number(number) for number in measurement.get('raw_values'))
             input_type = 'text'
@@ -506,10 +518,12 @@ def _collect_edit_experiment_fields(experiment, result_defaults=None):
             'val': value,
             'type': input_type,
             'mode': input_mode,
-            'unit': measurement.get('raw_unit', '') or default_unit,
+            'unit': raw_unit,
             'area_mm2': _format_area_mm2_value(measurement.get('area_mm2'))
             if measurement.get('area_mm2') not in (None, '')
             else default_area,
+            'force_convert': raw_unit in ('kgf', 'n'),
+            'force_unit': raw_unit if raw_unit in ('kgf', 'n') else 'kgf',
         })
     return cond_fields, res_fields
 
