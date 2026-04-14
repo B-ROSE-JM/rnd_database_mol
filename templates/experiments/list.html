@@ -274,18 +274,62 @@
                 <h3 style="margin:0;">Experiment Details</h3>
                 <button type="button" id="experiment-detail-close" style="border:none;background:none;color:#6B7280;font-size:1.4rem;cursor:pointer;">&times;</button>
             </div>
-            <div style="padding:18px;display:flex;flex-direction:column;gap:12px;">
-                <div><strong>Experiment ID:</strong> <span id="ed-experiment-id">-</span></div>
-                <div><strong>Evaluation Date:</strong> <span id="ed-evaluation-date">-</span></div>
-                <div><strong>Test Type:</strong> <span id="ed-test-type">-</span></div>
-                <div><strong>Formulation:</strong> <span id="ed-formulation-name">-</span></div>
-                <div><strong>Formulation Date:</strong> <span id="ed-formulation-manufacture-date">-</span></div>
-                <div><strong>Formulation Description:</strong><div id="ed-formulation-description" style="white-space:pre-wrap;margin-top:4px;color:var(--text-main);">-</div></div>
-                <div><strong>Formulation Ingredients:</strong><div id="ed-formulation-ingredients" style="white-space:pre-wrap;margin-top:4px;color:var(--text-main);">-</div></div>
-                <div><strong>Experiment Memo:</strong><div id="ed-memo" style="white-space:pre-wrap;margin-top:4px;color:var(--text-main);">-</div></div>
-                <div><strong>Conditions:</strong><div id="ed-conditions" style="white-space:pre-wrap;margin-top:4px;color:var(--text-main);">-</div></div>
-                <div><strong>Results:</strong><div id="ed-results" style="white-space:pre-wrap;margin-top:4px;color:var(--text-main);">-</div></div>
-                <div><strong>Porosity Summary:</strong> <span id="ed-porosity">-</span></div>
+            <div style="padding:18px;display:flex;flex-direction:column;gap:14px;">
+                <div style="font-size:0.8125rem;font-weight:700;color:#374151;">Formulation Preview</div>
+                <table style="width:100%; border-collapse:collapse; border:1px solid var(--border-color); border-radius:8px; overflow:hidden;">
+                    <tbody>
+                        <tr style="border-bottom:1px solid var(--border-color);">
+                            <th style="width:170px; text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Formulation</th>
+                            <td id="ed-formulation-name" style="padding:10px 12px; color:var(--text-main);">-</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid var(--border-color);">
+                            <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Formulation Date</th>
+                            <td id="ed-formulation-manufacture-date" style="padding:10px 12px; color:var(--text-main);">-</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid var(--border-color);">
+                            <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Description</th>
+                            <td id="ed-formulation-description" style="padding:10px 12px; white-space:pre-wrap; color:var(--text-main);">-</td>
+                        </tr>
+                        <tr>
+                            <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Ingredients</th>
+                            <td id="ed-formulation-ingredients" style="padding:10px 12px; white-space:pre-wrap; color:var(--text-main);">-</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div style="font-size:0.8125rem;font-weight:700;color:#374151;">Experiment Preview</div>
+                <table style="width:100%; border-collapse:collapse; border:1px solid var(--border-color); border-radius:8px; overflow:hidden;">
+                    <tbody>
+                        <tr style="border-bottom:1px solid var(--border-color);">
+                            <th style="width:170px; text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Experiment ID</th>
+                            <td id="ed-experiment-id" style="padding:10px 12px; color:var(--text-main);">-</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid var(--border-color);">
+                            <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Evaluation Date</th>
+                            <td id="ed-evaluation-date" style="padding:10px 12px; color:var(--text-main);">-</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid var(--border-color);">
+                            <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Test Type</th>
+                            <td id="ed-test-type" style="padding:10px 12px; color:var(--text-main);">-</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid var(--border-color);">
+                            <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Memo</th>
+                            <td id="ed-memo" style="padding:10px 12px; white-space:pre-wrap; color:var(--text-main);">-</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid var(--border-color);">
+                            <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Conditions</th>
+                            <td id="ed-conditions" style="padding:10px 12px; white-space:pre-wrap; color:var(--text-main);">-</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid var(--border-color);">
+                            <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Results</th>
+                            <td id="ed-results" style="padding:10px 12px; white-space:pre-wrap; color:var(--text-main);">-</td>
+                        </tr>
+                        <tr>
+                            <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Porosity Summary</th>
+                            <td id="ed-porosity" style="padding:10px 12px; color:var(--text-main);">-</td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
     </div>

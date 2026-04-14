@@ -324,7 +324,7 @@
     {% block extra_css %}{% endblock %}
 </head>
 
-<body>
+<body data-user-id="{% if request.user.is_authenticated %}{{ request.user.id }}{% else %}anon{% endif %}">
 
     <!-- Sidebar -->
     <aside class="sidebar">
@@ -853,7 +853,13 @@
                 const headerRow = table.querySelector('thead tr:first-child');
                 if (!headerRow) return null;
 
-                const storageKey = options.storageKey || ('columns_' + options.tableId);
+                const baseStorageKey = options.storageKey || ('columns_' + options.tableId);
+                const profileCount = Math.max(1, Math.min(4, Number(options.profileCount || 2)));
+                const body = document.body;
+                const userScopeRaw = options.userScope || (body && body.dataset ? body.dataset.userId : '') || 'anon';
+                const userScope = String(userScopeRaw).trim() || 'anon';
+                const visibilityStorageKey = baseStorageKey + '::visibility::' + userScope;
+                const profilesStorageKey = baseStorageKey + '::profiles::' + userScope;
                 const presets = Array.isArray(options.presets) ? options.presets : [];
                 const headerCells = Array.from(headerRow.cells);
                 const columns = headerCells.map(function (cell, index) {
@@ -867,14 +873,56 @@
 
                 function loadVisibility() {
                     try {
-                        return JSON.parse(localStorage.getItem(storageKey) || '{}');
+                        return JSON.parse(localStorage.getItem(visibilityStorageKey) || '{}');
                     } catch (error) {
                         return {};
                     }
                 }
 
                 function saveVisibility(visibility) {
-                    localStorage.setItem(storageKey, JSON.stringify(visibility));
+                    localStorage.setItem(visibilityStorageKey, JSON.stringify(visibility));
+                }
+
+                function loadProfiles() {
+                    try {
+                        const parsed = JSON.parse(localStorage.getItem(profilesStorageKey) || '{}');
+                        return (parsed && typeof parsed === 'object') ? parsed : {};
+                    } catch (error) {
+                        return {};
+                    }
+                }
+
+                function saveProfiles(profiles) {
+                    localStorage.setItem(profilesStorageKey, JSON.stringify(profiles || {}));
+                }
+
+                function getSlotState(slotNumber) {
+                    const profiles = loadProfiles();
+                    const key = 'slot_' + slotNumber;
+                    return (profiles && typeof profiles[key] === 'object') ? profiles[key] : null;
+                }
+
+                function saveSlotState(slotNumber, visibility) {
+                    const profiles = loadProfiles();
+                    const key = 'slot_' + slotNumber;
+                    profiles[key] = {
+                        visibility: visibility || {},
+                        updated_at: new Date().toISOString()
+                    };
+                    saveProfiles(profiles);
+                }
+
+                function clearSlotState(slotNumber) {
+                    const profiles = loadProfiles();
+                    delete profiles['slot_' + slotNumber];
+                    saveProfiles(profiles);
+                }
+
+                function formatSlotTimestamp(timestamp) {
+                    if (!timestamp) return 'Empty';
+                    const date = new Date(timestamp);
+                    if (Number.isNaN(date.getTime())) return 'Saved';
+                    return date.toLocaleString('ko-KR', { hour12: false });
                 }
 
                 function buildPresetVisibility(preset) {
@@ -919,7 +967,7 @@
                 }
 
                 const panel = document.createElement('div');
-                panel.style.cssText = 'display:none; position:absolute; min-width:260px; max-width:320px; padding:14px; background:white; border:1px solid #E5E7EB; border-radius:10px; box-shadow:0 16px 40px rgba(15,23,42,0.16); z-index:10020;';
+                panel.style.cssText = 'display:none; position:absolute; min-width:280px; max-width:360px; padding:14px; background:white; border:1px solid #E5E7EB; border-radius:10px; box-shadow:0 16px 40px rgba(15,23,42,0.16); z-index:10020;';
                 document.body.appendChild(panel);
 
                 function renderPanel() {
@@ -930,9 +978,14 @@
                             <button type="button" class="rc-reset" style="background:none; border:none; color:#4F46E5; cursor:pointer; font-size:0.8125rem; font-weight:600;">Reset</button>
                         </div>
                         <div class="rc-presets" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px;"></div>
-                        <div class="rc-list" style="display:flex; flex-direction:column; gap:8px; max-height:300px; overflow-y:auto;"></div>
+                        <div class="rc-saved" style="margin-bottom:10px; padding:10px; border:1px solid #E5E7EB; border-radius:8px; background:#F9FAFB;">
+                            <div style="font-size:0.75rem; font-weight:700; color:#374151; margin-bottom:8px;">Saved Views (per user)</div>
+                            <div class="rc-slots" style="display:flex; flex-direction:column; gap:6px;"></div>
+                        </div>
+                        <div class="rc-list" style="display:flex; flex-direction:column; gap:8px; max-height:280px; overflow-y:auto;"></div>
                     `;
                     const presetsWrap = panel.querySelector('.rc-presets');
+                    const slotsWrap = panel.querySelector('.rc-slots');
                     const list = panel.querySelector('.rc-list');
 
                     if (presets.length) {
@@ -953,6 +1006,19 @@
                         presetsWrap.style.display = 'none';
                     }
 
+                    for (let slotIndex = 1; slotIndex <= profileCount; slotIndex++) {
+                        const slotState = getSlotState(slotIndex);
+                        const slotLine = document.createElement('div');
+                        slotLine.style.cssText = 'display:flex; align-items:center; gap:6px;';
+                        slotLine.innerHTML =
+                            '<span style="width:46px; font-size:0.75rem; color:#4B5563;">Slot ' + slotIndex + '</span>'
+                            + '<button type="button" class="rc-slot-load" data-slot="' + slotIndex + '" style="padding:4px 8px; border:1px solid #BFDBFE; border-radius:999px; background:#EFF6FF; color:#1D4ED8; cursor:pointer; font-size:0.75rem; font-weight:600;">Load</button>'
+                            + '<button type="button" class="rc-slot-save" data-slot="' + slotIndex + '" style="padding:4px 8px; border:1px solid #D1D5DB; border-radius:999px; background:white; color:#374151; cursor:pointer; font-size:0.75rem; font-weight:600;">Save</button>'
+                            + '<button type="button" class="rc-slot-clear" data-slot="' + slotIndex + '" style="padding:4px 8px; border:1px solid #FECACA; border-radius:999px; background:#FEF2F2; color:#B91C1C; cursor:pointer; font-size:0.75rem; font-weight:600;">Clear</button>'
+                            + '<span style="margin-left:auto; font-size:0.6875rem; color:#6B7280;">' + formatSlotTimestamp(slotState && slotState.updated_at) + '</span>';
+                        slotsWrap.appendChild(slotLine);
+                    }
+
                     columns.forEach(function (column) {
                         const item = document.createElement('label');
                         item.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:0.875rem; color:#374151;' + (column.locked ? ' opacity:0.6;' : '');
@@ -965,6 +1031,30 @@
                         saveVisibility({});
                         applyVisibility({});
                         renderPanel();
+                    });
+
+                    panel.querySelectorAll('.rc-slot-save').forEach(function (button) {
+                        button.addEventListener('click', function () {
+                            saveSlotState(Number(this.dataset.slot), loadVisibility());
+                            renderPanel();
+                        });
+                    });
+
+                    panel.querySelectorAll('.rc-slot-load').forEach(function (button) {
+                        button.addEventListener('click', function () {
+                            const slotState = getSlotState(Number(this.dataset.slot));
+                            if (!slotState || typeof slotState.visibility !== 'object') return;
+                            saveVisibility(slotState.visibility);
+                            applyVisibility(slotState.visibility);
+                            renderPanel();
+                        });
+                    });
+
+                    panel.querySelectorAll('.rc-slot-clear').forEach(function (button) {
+                        button.addEventListener('click', function () {
+                            clearSlotState(Number(this.dataset.slot));
+                            renderPanel();
+                        });
                     });
 
                     list.querySelectorAll('input[type="checkbox"]').forEach(function (checkbox) {
