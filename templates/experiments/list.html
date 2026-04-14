@@ -292,7 +292,17 @@
                         </tr>
                         <tr>
                             <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Ingredients</th>
-                            <td id="ed-formulation-ingredients" style="padding:10px 12px; white-space:pre-wrap; color:var(--text-main);">-</td>
+                            <td style="padding:10px 12px; color:var(--text-main);">
+                                <table style="width:100%; border-collapse:collapse; border:1px solid #E5E7EB; border-radius:6px; overflow:hidden;">
+                                    <thead>
+                                        <tr style="background:#F8FAFC;">
+                                            <th style="width:56px; text-align:left; padding:6px 8px; border-bottom:1px solid #E5E7EB; color:#4B5563; font-size:0.75rem;">No</th>
+                                            <th style="text-align:left; padding:6px 8px; border-bottom:1px solid #E5E7EB; color:#4B5563; font-size:0.75rem;">Ingredient</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="ed-formulation-ingredients-body"></tbody>
+                                </table>
+                            </td>
                         </tr>
                     </tbody>
                 </table>
@@ -318,11 +328,31 @@
                         </tr>
                         <tr style="border-bottom:1px solid var(--border-color);">
                             <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Conditions</th>
-                            <td id="ed-conditions" style="padding:10px 12px; white-space:pre-wrap; color:var(--text-main);">-</td>
+                            <td style="padding:10px 12px; color:var(--text-main);">
+                                <table style="width:100%; border-collapse:collapse; border:1px solid #E5E7EB; border-radius:6px; overflow:hidden;">
+                                    <thead>
+                                        <tr style="background:#F8FAFC;">
+                                            <th style="width:40%; text-align:left; padding:6px 8px; border-bottom:1px solid #E5E7EB; color:#4B5563; font-size:0.75rem;">Condition</th>
+                                            <th style="text-align:left; padding:6px 8px; border-bottom:1px solid #E5E7EB; color:#4B5563; font-size:0.75rem;">Value</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="ed-conditions-body"></tbody>
+                                </table>
+                            </td>
                         </tr>
                         <tr style="border-bottom:1px solid var(--border-color);">
                             <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Results</th>
-                            <td id="ed-results" style="padding:10px 12px; white-space:pre-wrap; color:var(--text-main);">-</td>
+                            <td style="padding:10px 12px; color:var(--text-main);">
+                                <table style="width:100%; border-collapse:collapse; border:1px solid #E5E7EB; border-radius:6px; overflow:hidden;">
+                                    <thead>
+                                        <tr style="background:#F8FAFC;">
+                                            <th style="width:40%; text-align:left; padding:6px 8px; border-bottom:1px solid #E5E7EB; color:#4B5563; font-size:0.75rem;">Result</th>
+                                            <th style="text-align:left; padding:6px 8px; border-bottom:1px solid #E5E7EB; color:#4B5563; font-size:0.75rem;">Value</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="ed-results-body"></tbody>
+                                </table>
+                            </td>
                         </tr>
                         <tr>
                             <th style="text-align:left; padding:10px 12px; background:#F9FAFB; color:#4B5563; font-weight:600;">Porosity Summary</th>
@@ -596,15 +626,89 @@ document.addEventListener('DOMContentLoaded', function () {
     const edFormulationName = document.getElementById('ed-formulation-name');
     const edFormulationManufactureDate = document.getElementById('ed-formulation-manufacture-date');
     const edFormulationDescription = document.getElementById('ed-formulation-description');
-    const edFormulationIngredients = document.getElementById('ed-formulation-ingredients');
+    const edFormulationIngredientsBody = document.getElementById('ed-formulation-ingredients-body');
     const edMemo = document.getElementById('ed-memo');
-    const edConditions = document.getElementById('ed-conditions');
-    const edResults = document.getElementById('ed-results');
+    const edConditionsBody = document.getElementById('ed-conditions-body');
+    const edResultsBody = document.getElementById('ed-results-body');
     const edPorosity = document.getElementById('ed-porosity');
 
+    function normalizeDetailText(value) {
+        return (value || '').replace(/\\n/g, '\n');
+    }
+
     function setDetailField(target, value, fallback) {
-        const normalized = (value || '').replace(/\\n/g, '\n');
+        const normalized = normalizeDetailText(value);
         target.textContent = normalized && normalized.trim() ? normalized : (fallback || '-');
+    }
+
+    function setEmptyRow(tbody, message, colSpan) {
+        tbody.innerHTML = '';
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = colSpan;
+        td.textContent = message || '-';
+        td.style.cssText = 'padding:8px; color:#6B7280; font-size:0.8125rem;';
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+    }
+
+    function renderIngredientTable(value) {
+        if (!edFormulationIngredientsBody) return;
+        const lines = normalizeDetailText(value).split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
+        if (!lines.length) {
+            setEmptyRow(edFormulationIngredientsBody, 'No ingredients', 2);
+            return;
+        }
+        edFormulationIngredientsBody.innerHTML = '';
+        lines.forEach(function (line, index) {
+            const tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid #F1F5F9';
+            const noTd = document.createElement('td');
+            noTd.textContent = String(index + 1);
+            noTd.style.cssText = 'padding:8px; font-size:0.8125rem; color:#6B7280; vertical-align:top;';
+            const valueTd = document.createElement('td');
+            valueTd.textContent = line;
+            valueTd.style.cssText = 'padding:8px; font-size:0.8125rem; color:var(--text-main); white-space:pre-wrap; word-break:break-word;';
+            tr.appendChild(noTd);
+            tr.appendChild(valueTd);
+            edFormulationIngredientsBody.appendChild(tr);
+        });
+    }
+
+    function renderKeyValueTable(tbody, rawValue, keyHeaderFallback) {
+        if (!tbody) return;
+        const lines = normalizeDetailText(rawValue).split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
+        if (!lines.length) {
+            setEmptyRow(tbody, keyHeaderFallback || '-', 2);
+            return;
+        }
+        tbody.innerHTML = '';
+        lines.forEach(function (line) {
+            const separatorIndex = line.indexOf(':');
+            const key = separatorIndex >= 0 ? line.slice(0, separatorIndex).trim() : line;
+            const value = separatorIndex >= 0 ? line.slice(separatorIndex + 1).trim() : '-';
+            const tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid #F1F5F9';
+            const keyTd = document.createElement('td');
+            keyTd.textContent = key || '-';
+            keyTd.style.cssText = 'padding:8px; font-size:0.8125rem; color:#4B5563; vertical-align:top;';
+            const valueTd = document.createElement('td');
+            valueTd.textContent = value || '-';
+            valueTd.style.cssText = 'padding:8px; font-size:0.8125rem; color:var(--text-main); white-space:pre-wrap; word-break:break-word;';
+            tr.appendChild(keyTd);
+            tr.appendChild(valueTd);
+            tbody.appendChild(tr);
+        });
+    }
+
+    function clearExperimentTablesForFormulationScope() {
+        setEmptyRow(edConditionsBody, '-', 2);
+        setEmptyRow(edResultsBody, '-', 2);
+    }
+
+    function fillExperimentTablesForExperimentScope(button) {
+        renderKeyValueTable(edConditionsBody, button.dataset.conditions, 'No conditions');
+        renderKeyValueTable(edResultsBody, button.dataset.results, 'No results');
     }
 
     document.querySelectorAll('.experiment-detail-trigger').forEach(function (button) {
@@ -616,16 +720,14 @@ document.addEventListener('DOMContentLoaded', function () {
             setDetailField(edFormulationName, button.dataset.formulationName, '-');
             setDetailField(edFormulationManufactureDate, button.dataset.formulationManufactureDate, '-');
             setDetailField(edFormulationDescription, button.dataset.formulationDescription, '-');
-            setDetailField(edFormulationIngredients, button.dataset.formulationIngredients, 'No ingredients');
+            renderIngredientTable(button.dataset.formulationIngredients);
             if (scope === 'formulation') {
                 setDetailField(edMemo, '-', '-');
-                setDetailField(edConditions, '-', '-');
-                setDetailField(edResults, '-', '-');
+                clearExperimentTablesForFormulationScope();
                 setDetailField(edPorosity, '-', '-');
             } else {
                 setDetailField(edMemo, button.dataset.memo, '-');
-                setDetailField(edConditions, button.dataset.conditions, 'No conditions');
-                setDetailField(edResults, button.dataset.results, 'No results');
+                fillExperimentTablesForExperimentScope(button);
                 setDetailField(edPorosity, button.dataset.porosity, '-');
             }
             experimentDetailModal.style.display = 'flex';
