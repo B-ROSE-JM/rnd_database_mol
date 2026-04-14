@@ -297,7 +297,8 @@
                                     <thead>
                                         <tr style="background:#F8FAFC;">
                                             <th style="width:56px; text-align:left; padding:6px 8px; border-bottom:1px solid #E5E7EB; color:#4B5563; font-size:0.75rem;">No</th>
-                                            <th style="text-align:left; padding:6px 8px; border-bottom:1px solid #E5E7EB; color:#4B5563; font-size:0.75rem;">Ingredient</th>
+                                            <th style="width:55%; text-align:left; padding:6px 8px; border-bottom:1px solid #E5E7EB; color:#4B5563; font-size:0.75rem;">Ingredient</th>
+                                            <th style="text-align:left; padding:6px 8px; border-bottom:1px solid #E5E7EB; color:#4B5563; font-size:0.75rem;">Value</th>
                                         </tr>
                                     </thead>
                                     <tbody id="ed-formulation-ingredients-body"></tbody>
@@ -656,20 +657,27 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!edFormulationIngredientsBody) return;
         const lines = normalizeDetailText(value).split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
         if (!lines.length) {
-            setEmptyRow(edFormulationIngredientsBody, 'No ingredients', 2);
+            setEmptyRow(edFormulationIngredientsBody, 'No ingredients', 3);
             return;
         }
         edFormulationIngredientsBody.innerHTML = '';
         lines.forEach(function (line, index) {
+            const splitMatch = line.match(/^(.*)\s\((.*)\)$/);
+            const ingredientName = splitMatch ? splitMatch[1].trim() : line;
+            const ingredientValue = splitMatch ? splitMatch[2].trim() : '-';
             const tr = document.createElement('tr');
             tr.style.borderBottom = '1px solid #F1F5F9';
             const noTd = document.createElement('td');
             noTd.textContent = String(index + 1);
             noTd.style.cssText = 'padding:8px; font-size:0.8125rem; color:#6B7280; vertical-align:top;';
+            const ingredientTd = document.createElement('td');
+            ingredientTd.textContent = ingredientName || '-';
+            ingredientTd.style.cssText = 'padding:8px; font-size:0.8125rem; color:var(--text-main); white-space:pre-wrap; word-break:break-word;';
             const valueTd = document.createElement('td');
-            valueTd.textContent = line;
-            valueTd.style.cssText = 'padding:8px; font-size:0.8125rem; color:var(--text-main); white-space:pre-wrap; word-break:break-word;';
+            valueTd.textContent = ingredientValue || '-';
+            valueTd.style.cssText = 'padding:8px; font-size:0.8125rem; color:#4B5563; white-space:pre-wrap; word-break:break-word;';
             tr.appendChild(noTd);
+            tr.appendChild(ingredientTd);
             tr.appendChild(valueTd);
             edFormulationIngredientsBody.appendChild(tr);
         });
